@@ -1,0 +1,197 @@
+import { readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  MigrationError,
+  checkMigrations,
+  createCms,
+  defineCollection,
+  defineConfig,
+  diffSchemas,
+  field,
+  generateMigration,
+  migrationStatus,
+  runMigrations,
+} from "../src/index.js";
+import { createTestDatabase, tempDir, type TestDatabase } from "./helpers/db.js";
+
+const v1 = defineConfig({
+  collections: [
+    defineCollection({
+      slug: "faqs",
+      fields: {
+        question: field.text({ required: true }),
+        answer: field.text(),
+        category: field.select({ options: ["allgemein", "preise"] }),
+      },
+    }),
+  ],
+});
+
+describe("Migrationen", () => {
+  let database: TestDatabase;
+  let migrations: { dir: string; remove: () => Promise<void> };
+
+  beforeEach(async () => {
+    database = await createTestDatabase();
+    migrations = await tempDir();
+  });
+
+  afterEach(async () => {
+    await migrations.remove();
+    await database.drop();
+  });
+
+  it("erzeugt keine Migration, wenn sich nichts geändert hat, und migrate:check meldet «aktuell»", async () => {
+    await generateMigration(v1, migrations.dir);
+    const second = await generateMigration(v1, migrations.dir);
+    expect(second.file).toBeUndefined();
+    expect((await checkMigrations(v1, migrations.dir)).statements).toEqual([]);
+  });
+
+  it("entwickelt ein Schema weiter, ohne vorhandene Daten zu verlieren", async () => {
+    await generateMigration(v1, migrations.dir);
+    await runMigrations(database.pool, migrations.dir);
+    const cms1 = createCms(v1, { pool: database.pool });
+    const faq = await cms1.collections.faqs.create({ data: { question: "Wo parkieren?", answer: "Vor dem Haus.", category: "allgemein" } });
+
+    // v2: Feld umbenannt, Feld hinzugefügt, Option ergänzt.
+    const v2 = defineConfig({
+      collections: [
+        defineCollection({
+          slug: "faqs",
+          fields: {
+            question: field.text({ required: true }),
+            reply: field.text(),
+            category: field.select({ options: ["allgemein", "preise", "anfahrt"] }),
+            order: field.number({ integer: true }),
+          },
+        }),
+      ],
+    });
+    await expect(generateMigration(v2, migrations.dir)).rejects.toThrow(/Spalte «faqs.answer» wird gelöscht/);
+    const result = await generateMigration(v2, migrations.dir, {
+      name: "rename answer",
+      renames: { columns: { "faqs.answer": "reply" } },
+    });
+    expect(path.basename(result.file ?? "")).toBe("0002_rename_answer.sql");
+    const sql = await readFile(result.file ?? "", "utf8");
+    expect(sql).toContain('ALTER TABLE "faqs" RENAME COLUMN "answer" TO "reply";');
+    expect(sql).toContain('ALTER TABLE "faqs" ADD COLUMN "order" integer;');
+    expect(sql).toContain(`'anfahrt'`);
+    expect(sql).not.toContain("DROP COLUMN");
+
+    expect((await runMigrations(database.pool, migrations.dir)).applied).toEqual(["0002_rename_answer"]);
+    const cms2 = createCms(v2, { pool: database.pool });
+    const moved = await cms2.collections.faqs.findById(faq.id);
+    expect(moved).toMatchObject({ question: "Wo parkieren?", reply: "Vor dem Haus.", order: null });
+    await cms2.collections.faqs.update({ id: faq.id, data: { category: "anfahrt" } });
+  });
+
+  it("löscht Spalten und Tabellen nur mit ausdrücklicher Erlaubnis", async () => {
+    await generateMigration(v1, migrations.dir);
+    const v2 = defineConfig({
+      collections: [defineCollection({ slug: "jobs", fields: { title: field.text() } })],
+    });
+    await expect(generateMigration(v2, migrations.dir)).rejects.toBeInstanceOf(MigrationError);
+    const result = await generateMigration(v2, migrations.dir, { allowDataLoss: true });
+    const sql = await readFile(result.file ?? "", "utf8");
+    expect(sql).toContain("-- DATENVERLUST: Tabelle «faqs» wird gelöscht.");
+    expect(sql).toContain('DROP TABLE "faqs";');
+    await runMigrations(database.pool, migrations.dir);
+    const tables = await database.pool.query<{ table_name: string }>(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
+    );
+    expect(tables.rows.map((row) => row.table_name)).toEqual(["einsdrei_migrations", "jobs"]);
+  });
+
+  it("benennt Tabellen samt Bedingungen um, wenn ein Slug sich ändert", async () => {
+    const withList = <const S extends string>(slug: S) =>
+      defineConfig({
+        collections: [
+          defineCollection({
+            slug,
+            fields: { question: field.text({ unique: true }), links: field.list({ fields: { url: field.text() } }) },
+          }),
+        ],
+      });
+    await generateMigration(withList("faqs"), migrations.dir);
+    await runMigrations(database.pool, migrations.dir);
+    const before = createCms(withList("faqs"), { pool: database.pool });
+    const entry = await before.collections.faqs.create({ data: { question: "Q?", links: [{ url: "https://lollis.ch" }] } });
+
+    await generateMigration(withList("questions"), migrations.dir, {
+      renames: { tables: { faqs: "questions", faqs_links: "questions_links" } },
+    });
+    await runMigrations(database.pool, migrations.dir);
+    const after = createCms(withList("questions"), { pool: database.pool });
+    const moved = await after.collections.questions.findById(entry.id);
+    expect(moved?.links.map((link) => link.url)).toEqual(["https://lollis.ch"]);
+    await expect(after.collections.questions.create({ data: { question: "Q?" } })).rejects.toMatchObject({
+      issues: [{ path: "question" }],
+    });
+  });
+
+  it("wandelt eine Einfach- in eine Mehrfachauswahl um und behält den Wert", async () => {
+    await generateMigration(v1, migrations.dir);
+    await runMigrations(database.pool, migrations.dir);
+    const cms1 = createCms(v1, { pool: database.pool });
+    const faq = await cms1.collections.faqs.create({ data: { question: "?", category: "preise" } });
+    const v2 = defineConfig({
+      collections: [
+        defineCollection({
+          slug: "faqs",
+          fields: {
+            question: field.text({ required: true }),
+            answer: field.text(),
+            category: field.select({ options: ["allgemein", "preise"], hasMany: true }),
+          },
+        }),
+      ],
+    });
+    await generateMigration(v2, migrations.dir, { allowDataLoss: true });
+    await runMigrations(database.pool, migrations.dir);
+    const cms2 = createCms(v2, { pool: database.pool });
+    expect((await cms2.collections.faqs.findById(faq.id))?.category).toEqual(["preise"]);
+  });
+
+  it("erkennt nachträglich veränderte, fehlende und falsch nummerierte Migrationen", async () => {
+    await generateMigration(v1, migrations.dir);
+    await runMigrations(database.pool, migrations.dir);
+    const [file] = (await readdir(migrations.dir)).filter((name) => name.endsWith(".sql"));
+    const filePath = path.join(migrations.dir, file ?? "");
+    const original = await readFile(filePath, "utf8");
+
+    await writeFile(filePath, `${original}\n-- geändert\n`);
+    await expect(runMigrations(database.pool, migrations.dir)).rejects.toThrow(/verändert/);
+    await writeFile(filePath, original);
+
+    await writeFile(path.join(migrations.dir, "0000_early.sql"), "SELECT 1;");
+    await expect(runMigrations(database.pool, migrations.dir)).rejects.toThrow(/älter/);
+  });
+
+  it("führt eine fehlerhafte Migration nicht halb aus", async () => {
+    await writeFile(path.join(migrations.dir, "0001_broken.sql"), 'CREATE TABLE "a" ("id" int);\nSELECT * FROM gibt_es_nicht;');
+    await expect(runMigrations(database.pool, migrations.dir)).rejects.toThrow(/0001_broken/);
+    const exists = await database.pool.query("SELECT to_regclass('public.a') AS name");
+    expect(exists.rows[0]).toEqual({ name: null });
+    const status = await migrationStatus(database.pool, migrations.dir);
+    expect(status.pending).toEqual(["0001_broken"]);
+  });
+
+  it("migriert bei gleichzeitigen Deploys nur einmal", async () => {
+    await generateMigration(v1, migrations.dir);
+    const results = await Promise.all([
+      runMigrations(database.pool, migrations.dir),
+      runMigrations(database.pool, migrations.dir),
+      runMigrations(database.pool, migrations.dir),
+    ]);
+    expect(results.flatMap((result) => result.applied)).toEqual(["0001_initial"]);
+  });
+
+  it("erzeugt deterministische Anweisungen aus zwei Modellständen", () => {
+    const diff = diffSchemas(undefined, v1.model.schema);
+    expect(diff.statements[0]).toMatch(/^CREATE TABLE "faqs"/);
+    expect(diffSchemas(v1.model.schema, v1.model.schema).statements).toEqual([]);
+  });
+});

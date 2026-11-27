@@ -1,0 +1,22 @@
+# Lokale Postgres-Instanz für Entwicklung und Tests.
+# Produktiv läuft Postgres auf Railway (eine Datenbank pro Projekt), dort auf
+# dieselbe Hauptversion festgelegt (Image postgres-ssl:18).
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: einsdrei
+      POSTGRES_PASSWORD: einsdrei
+      POSTGRES_DB: einsdrei
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U einsdrei"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      # Ab Postgres 18 liegt PGDATA unterhalb von /var/lib/postgresql.
+      - einsdrei-pg:/var/lib/postgresql
+volumes:
+  einsdrei-pg:
