@@ -29,6 +29,14 @@ const EN: Record<string, string> = {
   Wochenplan: "Weekly plan",
   Formular: "Form",
   Beitrag: "Post",
+  Einträge: "Entries",
+  Einzeleintrag: "Single entry",
+  "Einträge: Inhaltstyp wählen (angelegt in der Verwaltung unter «Inhaltsmodell»). Für Besucher unsichtbar.":
+    "Entries: choose a content type (created in the admin under «Content model»). Not visible to visitors.",
+  "Einträge: Noch keine veröffentlicht – erfassen in der Verwaltung unter «Inhalte». Für Besucher unsichtbar.":
+    "Entries: none published yet – add them in the admin under «Content». Not visible to visitors.",
+  "Einzeleintrag: Bitte wählen (angelegt in der Verwaltung unter «Inhaltsmodell»). Für Besucher unsichtbar.":
+    "Single entry: please choose one (created in the admin under «Content model»). Not visible to visitors.",
   "Blog: Noch keine Beiträge veröffentlicht – erfassen in der Verwaltung unter «Blog». Für Besucher unsichtbar.":
     "Blog: no posts published yet – add them in the admin under «Blog». Not visible to visitors.",
   "Happy Hour: Noch keine Angebote – erfassen unter «Aktionen». Für Besucher unsichtbar.":

@@ -12,6 +12,8 @@ interface Props {
   cancelLabel?: string;
   danger?: boolean;
   pending?: boolean;
+  /** Breiter Dialog (z. B. Vorschau mit Liste und Details). */
+  wide?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -20,7 +22,7 @@ interface Props {
  * Bestätigungsdialog auf Basis von <dialog>: Fokus bleibt im Dialog, Escape bricht ab,
  * danach kehrt der Fokus zum auslösenden Knopf zurück. Der sichere Weg ist vorausgewählt.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger, pending, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger, pending, wide, onConfirm, onCancel }: Props) {
   const t = useAdminT();
   const ref = useRef<HTMLDialogElement>(null);
   // Eigene ID pro Dialog: Mehrere Dialoge auf einer Seite brauchen eindeutige Namen.
@@ -44,7 +46,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
   return (
     <dialog
       ref={ref}
-      className="ed-dialog"
+      className={wide ? "ed-dialog ed-dialog--wide" : "ed-dialog"}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

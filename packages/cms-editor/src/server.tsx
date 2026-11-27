@@ -49,6 +49,8 @@ export interface EditorMountProps {
  * nachgeladen, Besucher erhalten weder Code noch Stile.
  */
 export async function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admin", tools = [], locale }: EditorMountProps) {
+  // Eigene Inhaltstypen aus der Verwaltung gehören ins Schema des Editors.
+  await cms.ready();
   // Oberfläche in der Sprache der Person (Einstellung im Konto, sonst Browser).
   const uiLocale = user.uiLocale ?? uiLocaleFromHeader((await headers()).get("accept-language"));
   const option = locale ? cms.config.localization?.locales.find((candidate) => candidate.code === locale) : undefined;

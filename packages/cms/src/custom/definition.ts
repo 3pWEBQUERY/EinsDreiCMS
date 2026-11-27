@@ -635,6 +635,21 @@ export type SchemaChange =
   | { kind: "removeOptions"; field: CustomLabel[]; values: string[] }
   | { kind: "fieldSettings"; field: CustomLabel[] };
 
+/** JSON mit sortierten Schlüsseln: Postgres speichert JSONB-Schlüssel in eigener Reihenfolge. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stable).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value)
+      .sort()
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${stable((value as Record<string, unknown>)[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 /** Verständliche Liste der Änderungen (für die Vorschau in der Verwaltung und das Protokoll). */
 export function describeChanges(previous: CustomTypeDefinition | undefined, next: CustomTypeDefinition | undefined): SchemaChange[] {
   if (!previous) {
@@ -645,13 +660,13 @@ export function describeChanges(previous: CustomTypeDefinition | undefined, next
   }
   const changes: SchemaChange[] = [];
   const label = (entry: { field: CustomField; parents: readonly CustomField[] }) => [...entry.parents.map((parent) => parent.label), entry.field.label];
-  if (JSON.stringify(previous.labels) !== JSON.stringify(next.labels)) {
+  if (stable(previous.labels) !== stable(next.labels)) {
     changes.push({ kind: "labels" });
   }
-  if (previous.drafts !== next.drafts || previous.titleField !== next.titleField || JSON.stringify(previous.columns ?? []) !== JSON.stringify(next.columns ?? [])) {
+  if (previous.drafts !== next.drafts || previous.titleField !== next.titleField || stable(previous.columns ?? []) !== stable(next.columns ?? [])) {
     changes.push({ kind: "settings" });
   }
-  if (JSON.stringify(previous.site ?? null) !== JSON.stringify(next.site ?? null)) {
+  if (stable(previous.site ?? null) !== stable(next.site ?? null)) {
     changes.push({ kind: "site" });
   }
   const before = fieldById(previous);
@@ -681,7 +696,7 @@ export function describeChanges(previous: CustomTypeDefinition | undefined, next
       changes.push({ kind: "removeOptions", field: label(entry), values: removed });
     }
     const settings = (field: CustomField) =>
-      JSON.stringify({ l: field.label, o: field.options?.map((option) => option.label), i: field.index, n: [field.minLength, field.maxLength, field.min, field.max, field.minRows, field.maxRows], u: field.unique });
+      stable({ l: field.label, o: field.options?.map((option) => option.label), i: field.index, n: [field.minLength, field.maxLength, field.min, field.max, field.minRows, field.maxRows], u: field.unique });
     if (settings(a) !== settings(b) && a.name === b.name) {
       changes.push({ kind: "fieldSettings", field: label(entry) });
     }

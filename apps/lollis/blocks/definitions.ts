@@ -148,4 +148,25 @@ export const posts = defineBlock({
   },
 });
 
-export const pageBlocks = [hero, text, imageText, gallery, profiles, happyHour, testimonials, visit, prices, faqs, jobs, form, posts] as const;
+/** Einträge eines eigenen Inhaltstyps (in der Verwaltung unter «Inhaltsmodell» angelegt). */
+export const entries = defineBlock({
+  slug: "entries",
+  label: { de: "Einträge", en: "Entries" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    contentType: field.select({ label: { de: "Inhaltstyp", en: "Content type" }, options: [], optionsFrom: "collections", required: true }),
+    limit: field.number({ label: { de: "Anzahl", en: "Number" }, integer: true, min: 1, max: 24, defaultValue: 6 }),
+  },
+});
+
+/** Inhalt eines eigenen Einzeleintrags. */
+export const single = defineBlock({
+  slug: "single",
+  label: { de: "Einzeleintrag", en: "Single entry" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    contentType: field.select({ label: { de: "Einzeleintrag", en: "Single entry" }, options: [], optionsFrom: "globals", required: true }),
+  },
+});
+
+export const pageBlocks = [hero, text, imageText, gallery, profiles, happyHour, testimonials, visit, prices, faqs, jobs, form, posts, entries, single] as const;

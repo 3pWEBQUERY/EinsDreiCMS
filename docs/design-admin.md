@@ -78,6 +78,7 @@ Primärknopf: Text `#0A0A0A` auf `#F2F2F2` ergibt 17,68. Deaktivierte Elemente s
 | Token | Wert |
 | --- | --- |
 | `--ed-font-family` | `"Inter Variable", Inter, system-ui, sans-serif` |
+| `--ed-font-family-mono` | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` (SQL im Inhaltsmodell) |
 | `--ed-font-size-xs` | 11px |
 | `--ed-font-size-sm` | 12px |
 | `--ed-font-size-base` | 13px |

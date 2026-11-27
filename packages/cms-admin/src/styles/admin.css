@@ -1437,3 +1437,194 @@
   padding: 0;
   list-style: none;
 }
+
+/* Inhaltsmodell: eigene Inhaltstypen und Einzeleinträge */
+.ed-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ed-field-narrow-width)), 1fr));
+  gap: var(--ed-space-3) var(--ed-space-4);
+}
+
+.ed-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-space-2) var(--ed-space-6);
+}
+
+.ed-input-prefix {
+  display: flex;
+  align-items: center;
+  gap: var(--ed-space-1);
+  color: var(--ed-color-text-secondary);
+}
+
+.ed-fieldcards {
+  display: grid;
+  gap: var(--ed-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ed-fieldcard {
+  border: var(--ed-border-width) solid var(--ed-color-line);
+  border-radius: var(--ed-radius-card);
+  background: var(--ed-color-card);
+}
+
+.ed-fieldcard--invalid {
+  border-color: var(--ed-color-danger);
+}
+
+.ed-fieldcard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ed-space-2);
+  padding: var(--ed-space-1) var(--ed-space-2) var(--ed-space-1) var(--ed-space-3);
+}
+
+.ed-fieldcard__icon {
+  flex: none;
+  color: var(--ed-color-text-secondary);
+}
+
+.ed-fieldcard__toggle {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ed-target-min);
+  padding: var(--ed-space-1) var(--ed-space-2);
+  border: 0;
+  border-radius: var(--ed-radius-sm);
+  background: transparent;
+  color: var(--ed-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ed-fieldcard__toggle:hover {
+  background: var(--ed-color-hover);
+}
+
+.ed-fieldcard__title {
+  overflow: hidden;
+  font-weight: var(--ed-font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-fieldcard__meta {
+  overflow: hidden;
+  color: var(--ed-color-text-secondary);
+  font-size: var(--ed-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-fieldcard__actions {
+  display: flex;
+  flex: none;
+  gap: var(--ed-space-1);
+}
+
+.ed-fieldcard__body {
+  display: grid;
+  gap: var(--ed-space-4);
+  padding: var(--ed-space-3) var(--ed-space-4) var(--ed-space-4);
+  border-top: var(--ed-border-width) solid var(--ed-color-line);
+}
+
+.ed-subfields {
+  display: grid;
+  gap: var(--ed-space-2);
+  padding: var(--ed-space-3);
+  border-radius: var(--ed-radius-card);
+  background: var(--ed-color-active);
+}
+
+.ed-typegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ed-media-tile-min)), 1fr));
+  gap: var(--ed-space-2);
+  margin: 0 0 var(--ed-space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.ed-typeoption {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ed-space-1) var(--ed-space-2);
+  width: 100%;
+  height: 100%;
+  padding: var(--ed-space-3);
+  border: var(--ed-border-width) solid var(--ed-color-line);
+  border-radius: var(--ed-radius-card);
+  background: var(--ed-color-field);
+  color: var(--ed-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ed-typeoption:hover {
+  background: var(--ed-color-hover);
+}
+
+.ed-typeoption__title {
+  font-weight: var(--ed-font-weight-semibold);
+}
+
+.ed-typeoption__text {
+  grid-column: 1 / -1;
+  color: var(--ed-color-text-secondary);
+  font-size: var(--ed-font-size-sm);
+}
+
+.ed-changes {
+  display: grid;
+  gap: var(--ed-space-1);
+  margin: 0;
+  padding-left: var(--ed-space-5);
+}
+
+.ed-changes__loss {
+  color: var(--ed-color-danger);
+}
+
+.ed-details > summary {
+  min-height: var(--ed-target-min);
+  color: var(--ed-color-text-secondary);
+  cursor: pointer;
+}
+
+.ed-code {
+  overflow: auto;
+  max-height: calc(var(--ed-textarea-min-height) * 2);
+  margin: var(--ed-space-2) 0 0;
+  padding: var(--ed-space-3);
+  border-radius: var(--ed-radius-sm);
+  background: var(--ed-color-field);
+  color: var(--ed-color-text);
+  font-family: var(--ed-font-family-mono);
+  font-size: var(--ed-font-size-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ed-table--compact td,
+.ed-table--compact th {
+  padding-top: var(--ed-space-1);
+  padding-bottom: var(--ed-space-1);
+}
+
+.ed-cell-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.ed-log {
+  display: grid;
+  gap: var(--ed-space-3);
+}

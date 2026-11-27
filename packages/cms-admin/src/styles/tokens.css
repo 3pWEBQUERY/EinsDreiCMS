@@ -39,6 +39,7 @@
 
   /* Schrift */
   --ed-font-family: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ed-font-family-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ed-font-size-xs: 11px;
   --ed-font-size-sm: 12px;
   --ed-font-size-base: 13px;

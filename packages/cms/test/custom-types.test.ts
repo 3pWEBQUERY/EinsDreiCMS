@@ -128,6 +128,10 @@ describe("Eigene Inhaltstypen und Einzeleinträge (in der Verwaltung angelegt)",
 
   it("benennt ein Feld um, ohne Werte zu verlieren; fügt Felder hinzu", async () => {
     const { definition, updatedAt } = await cms.schema.get(admin, "team");
+    // Unverändert (auch wenn Postgres die JSON-Schlüssel anders ordnet): keine Änderungen, kein SQL.
+    const same = await cms.schema.plan(admin, JSON.parse(JSON.stringify(definition)), { slug: "team" });
+    expect(same.changes).toEqual([]);
+    expect(same.statements).toEqual([]);
     const next: CustomTypeDefinition = {
       ...definition,
       fields: [

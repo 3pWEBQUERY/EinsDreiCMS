@@ -12,7 +12,11 @@ import { RichText } from "../src/site/RichText";
 import type { Locale } from "../einsdrei.config";
 import { choiceOptions } from "@einsdrei/cms-module-forms";
 import { FormView } from "../src/site/FormView";
+import { CustomCard, CustomGlobalView, labelIn } from "../src/site/CustomContent";
 import {
+  getCustomEntries,
+  getCustomGlobal,
+  getCustomType,
   getForm,
   getPosts,
   getFaqs,
@@ -586,6 +590,53 @@ async function PostsBlock({ block, ctx }: { block: Of<"posts">; ctx: Context }) 
   );
 }
 
+async function EntriesBlock({ block, ctx }: { block: Of<"entries">; ctx: Context }) {
+  // Optionen kommen zur Laufzeit aus dem Inhaltsmodell; im Code ist der Wert daher nur ein Slug.
+  const slug = (block as { contentType?: string | null }).contentType;
+  const definition = slug ? await getCustomType(slug) : null;
+  if (definition?.kind !== "collection") {
+    return <Hidden ctx={ctx} label={block.heading ?? "Einträge"} reason="Einträge: Inhaltstyp wählen (angelegt in der Verwaltung unter «Inhaltsmodell»). Für Besucher unsichtbar." />;
+  }
+  const result = await getCustomEntries(definition, block.limit ?? 6);
+  const label = block.heading ?? labelIn(definition.labels.plural, ctx.locale);
+  if (result.docs.length === 0) {
+    return <Hidden ctx={ctx} label={label} reason="Einträge: Noch keine veröffentlicht – erfassen in der Verwaltung unter «Inhalte». Für Besucher unsichtbar." />;
+  }
+  return (
+    <Section className="l-section--wide" label={label} ctx={ctx}>
+      <Heading text={block.heading} first={ctx.first} mark={field(ctx, "heading", "Überschrift (optional)")} editable={ctx.mark.on} />
+      <div className="l-posts">
+        {result.docs.map((doc) => (
+          <CustomCard key={doc.id} definition={definition} doc={doc} locale={ctx.locale} t={ctx.t} mark={ctx.mark} headingLevel={block.heading ? 3 : 2} />
+        ))}
+      </div>
+      {definition.site ? (
+        <a className="l-more" href={localizeHref(`/${definition.site.path}`, ctx.locale)}>
+          {ctx.t("showAll")}
+          <ArrowRight className="l-icon l-icon--sm" aria-hidden />
+        </a>
+      ) : null}
+    </Section>
+  );
+}
+
+async function SingleBlock({ block, ctx }: { block: Of<"single">; ctx: Context }) {
+  // Optionen kommen zur Laufzeit aus dem Inhaltsmodell; im Code ist der Wert daher nur ein Slug.
+  const slug = (block as { contentType?: string | null }).contentType;
+  const definition = slug ? await getCustomType(slug) : null;
+  const loaded = definition?.kind === "global" ? await getCustomGlobal(definition) : null;
+  if (!definition || !loaded) {
+    return <Hidden ctx={ctx} label={block.heading ?? "Einzeleintrag"} reason="Einzeleintrag: Bitte wählen (angelegt in der Verwaltung unter «Inhaltsmodell»). Für Besucher unsichtbar." />;
+  }
+  const label = block.heading ?? labelIn(definition.labels.singular, ctx.locale);
+  return (
+    <Section label={label} ctx={ctx}>
+      <Heading text={block.heading ?? label} first={ctx.first} mark={field(ctx, "heading", "Überschrift (optional)")} editable={ctx.mark.on} />
+      <CustomGlobalView definition={definition} doc={loaded.doc} relations={loaded.relations} locale={ctx.locale} t={ctx.t} mark={ctx.mark} level={ctx.first ? 2 : 3} />
+    </Section>
+  );
+}
+
 export async function Blocks({ page, site, hasTitle = false }: { page: Page; site: Site; hasTitle?: boolean }) {
   const [mark, locale, staffLocale] = await Promise.all([getMarker(), getLocale(), getStaffLocale()]);
   const t = translator(locale);
@@ -622,6 +673,10 @@ export async function Blocks({ page, site, hasTitle = false }: { page: Page; sit
             return <Jobs key={block.id} block={block} ctx={ctx} />;
           case "form":
             return <FormBlock key={block.id} block={block} ctx={ctx} />;
+          case "entries":
+            return <EntriesBlock key={block.id} block={block} ctx={ctx} />;
+          case "single":
+            return <SingleBlock key={block.id} block={block} ctx={ctx} />;
           case "posts":
             return <PostsBlock key={block.id} block={block} ctx={ctx} />;
         }

@@ -24,6 +24,7 @@ import { CollectionEntryPage, GlobalEntryPage } from "./views/EntryPage.js";
 import { Shell, type PanelSection } from "./views/Shell.js";
 import { InvitePage, LoginEventsPage, UserPage, UsersListPage } from "./views/UsersPages.js";
 import { folderFromQuery, MediaDetailPage, MediaListPage, mediaSections } from "./views/MediaPages.js";
+import { SchemaEditPage, SchemaListPage, SchemaLogPage, schemaSections } from "./views/SchemaPages.js";
 
 export type { AdminOptions } from "./context.js";
 
@@ -175,6 +176,8 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
   async function Page({ params, searchParams }: PageProps) {
     const { path = [] } = await params;
     const query = await searchParams;
+    // Eigene Inhaltstypen: aktuellen Stand laden (auch Änderungen aus anderen Prozessen).
+    await cms.ready();
     const session = await readSession(cms);
     // Angemeldet: gewählte Sprache, sonst (und vor der Anmeldung) die des Browsers.
     const locale = session?.user.uiLocale ?? (await browserLocale());
@@ -267,6 +270,37 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       );
     }
 
+    // Inhaltsmodell: eigene Inhaltstypen und Einzeleinträge (nur Administratoren)
+    if (section === "inhaltsmodell") {
+      if (!cms.schema.canManage(user) || rest.length > 2) {
+        notFound();
+      }
+      const [sub, extra] = rest;
+      const SLUG = /^[a-z][a-z0-9-]*$/;
+      if (sub !== undefined && sub !== "neu" && sub !== "protokoll" && !SLUG.test(sub)) {
+        notFound();
+      }
+      if (extra !== undefined && (extra !== "protokoll" || sub === "neu" || sub === "protokoll")) {
+        notFound();
+      }
+      const current = sub === undefined ? "" : sub === "neu" ? null : sub;
+      let page: ReactNode;
+      if (sub === undefined) {
+        page = <SchemaListPage ctx={ctx} user={user} query={query} />;
+      } else if (sub === "protokoll") {
+        page = <SchemaLogPage ctx={ctx} user={user} slug={null} />;
+      } else if (extra === "protokoll") {
+        page = <SchemaLogPage ctx={ctx} user={user} slug={sub} />;
+      } else {
+        page = <SchemaEditPage ctx={ctx} user={user} slug={sub === "neu" ? null : sub} query={query} />;
+      }
+      return (
+        <Shell ctx={ctx} user={user} area="schema" panelTitle={t("schema.title")} sections={await schemaSections(ctx, user, current)}>
+          {page}
+        </Shell>
+      );
+    }
+
     // Benutzer (nur Administratoren)
     if (section === "benutzer") {
       if (user.role !== ADMIN_ROLE) {
@@ -305,6 +339,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
 
   async function generateMetadata({ params }: Pick<PageProps, "params">): Promise<Metadata> {
     const { path = [] } = await params;
+    await cms.ready();
     const [section, slug, id] = path;
     const locale = await requestLocale(cms);
     const { t } = adminI18n(locale);
@@ -316,6 +351,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       benutzer: slug === "protokoll" ? t("panel.loginLog") : slug === "einladen" ? t("users.invite") : t("shell.users"),
       konto: t("shell.account"),
       medien: slug ? t("meta.editImage") : t("media.library"),
+      inhaltsmodell: slug === "neu" ? t("schema.newType") : slug === "protokoll" || id === "protokoll" ? t("schema.log") : t("schema.title"),
     };
     let title = titles[section ?? ""] ?? t("meta.admin");
     if (section === "inhalte" || section === undefined) {
