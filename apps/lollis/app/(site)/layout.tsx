@@ -8,7 +8,9 @@ import type { ReactNode } from "react";
 import { AGE_COOKIE, AgeGate } from "../../src/site/AgeGate";
 import { EditorMount } from "@einsdrei/cms-editor";
 import { cms } from "../../src/cms";
-import { getEditor, getLocale, getMarker, getPath, getSite, getT } from "../../src/site/data";
+import { getCompanyForSearch, getEditor, getLocale, getMarker, getPath, getSite, getT } from "../../src/site/data";
+import { StructuredData } from "../../src/site/StructuredData";
+import { localePath } from "../../einsdrei.config";
 import { REGION } from "../../src/site/i18n";
 import { WeekPlan } from "../../src/site/WeekPlan";
 import { Footer } from "../../src/site/Footer";
@@ -29,7 +31,17 @@ export const viewport: Viewport = {
 };
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const [site, jar, editor, mark, locale, t, path] = await Promise.all([getSite(), cookies(), getEditor(), getMarker(), getLocale(), getT(), getPath()]);
+  const [site, jar, editor, mark, locale, t, path, company] = await Promise.all([
+    getSite(),
+    cookies(),
+    getEditor(),
+    getMarker(),
+    getLocale(),
+    getT(),
+    getPath(),
+    getCompanyForSearch(),
+  ]);
+  const base = (process.env.PUBLIC_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   // Bearbeitende sind volljährig angemeldet: kein Altershinweis.
   const confirmed = editor !== null || jar.get(AGE_COOKIE)?.value === "1";
   return (
@@ -51,6 +63,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <CallBar site={site} t={t} />
         </div>
         {confirmed ? null : <AgeGate site={site} t={t} />}
+        <StructuredData company={company} url={`${base}${localePath(locale, "/")}`} />
         <Reveal />
         {/* Nur für angemeldete Bearbeitende: Besucher erhalten keinen Editor-Code. */}
         {editor ? <EditorMount cms={cms} user={editor} locale={locale} tools={[{ id: "wochenplan", label: "Wochenplan", panel: <WeekPlan /> }]} /> : null}

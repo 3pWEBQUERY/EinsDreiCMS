@@ -101,6 +101,9 @@ const siteForVisitors = cached("site", ["global:company", "global:promotions", "
   loadSite(locale, false),
 );
 
+/** Firmendaten in der Standardsprache (strukturierte Daten für Suchmaschinen). */
+export const getCompanyForSearch = cache(async () => (await siteForVisitors(DEFAULT_LOCALE)).company);
+
 export const getSite = cache(async () => {
   const { api, staff, locale } = await reader();
   return staff ? loadSite(locale, true, api) : siteForVisitors(locale);
