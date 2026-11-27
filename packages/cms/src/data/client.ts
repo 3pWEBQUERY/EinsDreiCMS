@@ -57,6 +57,8 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   readMediaFile(key: string): Promise<StoredFile | null>;
   /** Anmeldung, Benutzer, Sitzungen, Token. */
   readonly auth: AuthService;
+  /** E-Mail-Versand des Projekts (SMTP oder Postausgang), z. B. für Module. */
+  readonly mailer: Mailer;
   /** Drizzle-Datenbank für eigene Abfragen in Projekten und Modulen. */
   readonly db: Database;
   /** Drizzle-Tabellen unter ihrem SQL-Namen. */
@@ -178,6 +180,19 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
       } catch (error) {
         report(error);
       }
+      // Hooks der Module: jeder für sich, ein Fehler hält die anderen nicht auf.
+      for (const module of config.modules) {
+        const hook = module.hooks?.afterChange;
+        if (!hook) {
+          continue;
+        }
+        try {
+          // `self` steht fest, bevor etwas gespeichert werden kann (createCms ist dann zurück).
+          await hook(change, { cms: self });
+        } catch (error) {
+          report(error);
+        }
+      }
     },
     report,
   };
@@ -214,8 +229,9 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     mailer: options.mailer,
   });
 
-  return {
+  const self: Cms<C, G> = {
     config,
+    mailer: options.mailer,
     system: scoped(SYSTEM_ACTOR),
     as: (user) => scoped({ kind: "user", user }),
     permissions(user) {
@@ -258,4 +274,5 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
       }
     },
   };
+  return self;
 }

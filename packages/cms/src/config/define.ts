@@ -8,6 +8,7 @@ import {
 } from "../auth/access.js";
 import { ConfigError } from "../errors.js";
 import type { LocalizedText } from "../i18n/ui.js";
+import type { ModuleCollections, ModuleConfig, ModuleGlobals } from "../modules/define.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
 import { optionValue, RESERVED_BLOCK_FIELDS, type BlockConfig, type BlocksField, type Field, type Fields } from "./fields.js";
 
@@ -94,6 +95,18 @@ export interface CmsConfigInput<
   readonly redirects?: RedirectsConfig;
 }
 
+/** Module (z. B. Blog, Formulare): ihre Inhaltstypen kommen zu denen des Projekts dazu. */
+export interface CmsModulesInput<M extends readonly ModuleConfig[] = readonly ModuleConfig[]> {
+  readonly modules?: M;
+}
+
+type WithModuleCollections<C extends readonly CollectionConfig[], M extends readonly ModuleConfig[]> = [ModuleCollections<M>] extends [never]
+  ? C
+  : readonly (C[number] | ModuleCollections<M>)[];
+type WithModuleGlobals<G extends readonly GlobalConfig[], M extends readonly ModuleConfig[]> = [ModuleGlobals<M>] extends [never]
+  ? G
+  : readonly (G[number] | ModuleGlobals<M>)[];
+
 export interface RedirectsConfig {
   /** Slug des Inhaltstyps, z. B. `redirects`. */
   readonly collection: string;
@@ -117,6 +130,8 @@ export interface CmsConfig<
   readonly session: { readonly idleHours: number; readonly maxDays: number };
   readonly media: { readonly access: Required<MediaAccess> };
   readonly redirects: RedirectsConfig | undefined;
+  /** Eingetragene Module (Endpunkte, Hooks). Ihre Inhaltstypen stehen schon in `collections` und `globals`. */
+  readonly modules: readonly ModuleConfig[];
   /** Abgeleitetes Datenbankmodell (Tabellen, Spalten, Speicherplan pro Feld). */
   readonly model: BuiltModel;
 }
@@ -147,10 +162,14 @@ export function defineGlobal<const Slug extends string, const F extends Fields>(
 export function defineConfig<
   const C extends readonly CollectionConfig[],
   const G extends readonly GlobalConfig[] = readonly [],
->(input: CmsConfigInput<C, G>): CmsConfig<C, G> {
-  const globals = (input.globals ?? []) as G;
-  validateConfig(input.collections, globals, input.localization);
-  validateRedirects(input.collections, input.redirects);
+  const M extends readonly ModuleConfig[] = readonly [],
+>(input: CmsConfigInput<C, G> & CmsModulesInput<M>): CmsConfig<WithModuleCollections<C, M>, WithModuleGlobals<G, M>> {
+  const modules: readonly ModuleConfig[] = input.modules ?? [];
+  validateModules(modules);
+  const collections = [...input.collections, ...modules.flatMap((module) => module.collections ?? [])] as unknown as WithModuleCollections<C, M>;
+  const globals = [...(input.globals ?? []), ...modules.flatMap((module) => module.globals ?? [])] as unknown as WithModuleGlobals<G, M>;
+  validateConfig(collections, globals, input.localization);
+  validateRedirects(collections, input.redirects);
   const roles = { ...BUILT_IN_ROLES, ...input.auth?.roles };
   for (const role of Object.keys(roles)) {
     if (!ROLE_PATTERN.test(role)) {
@@ -161,17 +180,41 @@ export function defineConfig<
   if (!(session.idleHours > 0 && session.maxDays > 0 && session.idleHours <= session.maxDays * 24)) {
     throw new ConfigError("Sitzungsdauer: idleHours und maxDays müssen positiv sein, idleHours höchstens maxDays × 24.");
   }
-  const model = buildSchemaModel(input.collections, globals, Object.keys(roles));
+  const model = buildSchemaModel(collections, globals, Object.keys(roles));
   return {
-    collections: input.collections,
+    collections,
     globals,
     localization: input.localization,
     roles,
     session,
     media: { access: { ...DEFAULT_MEDIA_ACCESS, ...input.media?.access } },
     redirects: input.redirects,
+    modules,
     model,
   };
+}
+
+const MODULE_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+function validateModules(modules: readonly ModuleConfig[]): void {
+  const names = new Set<string>();
+  for (const module of modules) {
+    if (!MODULE_NAME_PATTERN.test(module.name)) {
+      throw new ConfigError(`Modul «${module.name}»: Name aus Kleinbuchstaben, Ziffern und Bindestrichen (z. B. «forms»).`);
+    }
+    if (names.has(module.name)) {
+      throw new ConfigError(`Modul «${module.name}» ist doppelt eingetragen.`);
+    }
+    names.add(module.name);
+    const routes = new Set<string>();
+    for (const route of module.routes ?? []) {
+      const key = `${route.method} ${route.path.split("/").filter(Boolean).map((part) => (part.startsWith(":") ? ":" : part)).join("/")}`;
+      if (routes.has(key)) {
+        throw new ConfigError(`Modul «${module.name}»: Endpunkt «${route.method} ${route.path}» ist doppelt.`);
+      }
+      routes.add(key);
+    }
+  }
 }
 
 const SLUG_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -180,7 +223,7 @@ const LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const ROLE_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /** Slugs, die als Pfade der REST-Schnittstelle belegt sind. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events"]);
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events", "media", "modules", "files"]);
 
 /** Namen, die das System für eigene Spalten verwendet. */
 export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([

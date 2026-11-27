@@ -177,3 +177,12 @@ export {
   type LocalizedText,
   type UiLocale,
 } from "./i18n/ui.js";
+export {
+  defineModule,
+  MODULE_API_VERSION,
+  type ModuleConfig,
+  type ModuleHooks,
+  type ModuleRoute,
+  type ModuleRouteContext,
+  type ModuleRouteMethod,
+} from "./modules/define.js";

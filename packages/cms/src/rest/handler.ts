@@ -23,6 +23,7 @@ import {
   readUpload,
   sessionCookie,
 } from "./http.js";
+import { matchRoute } from "../modules/define.js";
 import { buildOpenApi } from "./openapi.js";
 
 export const SESSION_COOKIE = "einsdrei_session";
@@ -523,6 +524,41 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     return new Response(file.body as ConstructorParameters<typeof Response>[0], { headers });
   }
 
+  /** Endpunkte der Module unter /modules/<name>/… */
+  async function handleModule(ctx: Context, method: string, name: string | undefined, rest: string[]): Promise<Response> {
+    const module = cms.config.modules.find((candidate) => candidate.name === name);
+    if (!module) {
+      throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
+    let methodMismatch = false;
+    for (const candidate of module.routes ?? []) {
+      const params = matchRoute(candidate.path, rest);
+      if (!params) {
+        continue;
+      }
+      if (candidate.method !== method) {
+        methodMismatch = true;
+        continue;
+      }
+      return candidate.handler({
+        request: ctx.request,
+        url: ctx.url,
+        params,
+        cms,
+        user: ctx.identity.user,
+        ip: ctx.ip,
+        readJson: () => readJson(ctx.request),
+        rateLimit: async (key, limit, windowSeconds) => {
+          const result = await limiter.hit(`module:${module.name}:${key}`, limit, windowSeconds);
+          if (!result.allowed) {
+            throw new RateLimitError("Zu viele Anfragen. Bitte später erneut versuchen.", result.retryAfterSeconds);
+          }
+        },
+      });
+    }
+    throw methodMismatch ? new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.") : new HttpError(404, "not_found", "Unbekannter Pfad.");
+  }
+
   async function route(ctx: Context): Promise<Response> {
     const method = ctx.request.method.toUpperCase();
     const [head, ...rest] = ctx.segments;
@@ -544,6 +580,8 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         return handleGlobal(ctx, method, rest[0], rest.slice(1));
       case "media":
         return handleMedia(ctx, method, rest);
+      case "modules":
+        return handleModule(ctx, method, rest[0], rest.slice(1));
 
       default:
         if (head && collectionSlugs.has(head)) {
