@@ -44,6 +44,7 @@ einsdrei migrate:check                      # CI: weicht die Konfiguration von d
 einsdrei user:invite --email x --role admin # Person einladen, Link wird ausgegeben (erster Administrator)
 pnpm --filter lollis import:wordpress --probe   # Import der alten Seite nur lesen (NODE_USE_ENV_PROXY=1 hinter Proxy)
 pnpm --filter lollis import:wordpress           # einmaliger Import in eine leere Datenbank (--ab-seiten nach Abbruch)
+pnpm --filter lollis exec node --import jiti/register scripts/uebersetzung-startseite.ts   # Startseite en/fr/it als Entwurf
 ```
 
 ## Ordnerstruktur
@@ -61,6 +62,7 @@ packages/
     src/mail/             E-Mail (SMTP, Postausgang) und Vorlagen
     src/media/            Mediathek: Speicher (lokal/S3), Bildgrössen (sharp), Verwendung, Löschen
     src/rest/             REST-Handler (Web-Request → Response), OpenAPI
+    src/i18n/             Sprache der Oberfläche (de/en), Übersetzung der Meldungen
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
     test/                 Vitest gegen echte Postgres-Instanz
@@ -108,6 +110,8 @@ Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
 - **Zugriff im Code:** `cms.as(benutzer)` für alles, was von aussen kommt (REST, Verwaltung, Editor); `cms.system` nur für Skripte, Importe, Hooks.
 - **Fehler des Kerns** über `isCmsError`/`code` erkennen, nie über `instanceof` (Pakete können doppelt gebündelt sein).
 - **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
+- **Sprachen:** Inhalte von lollis.ch in de (ohne Präfix), en, fr, it (`proxy.ts`, `getLocale()`); Oberflächentexte in `src/site/i18n.ts`. Verwaltung und Editor de/en: Texte nie fest im Code, sondern im Wörterbuch des Pakets; Beschriftungen der Konfiguration als `{ de, en }`; neue Meldungen des Kerns in `packages/cms/src/i18n/messages.ts` ergänzen (Test prüft das).
+- **Zwischenspeicher:** Daten für Besucher nur über `cached(…)` in `src/site/data.ts` lesen; der Schlüssel enthält den Änderungsstand (`cms.contentVersions()`). Bearbeitende lesen nie aus dem Zwischenspeicher.
 - **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).
 - **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.
 - Code privat, keine Veröffentlichung auf npm. Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).

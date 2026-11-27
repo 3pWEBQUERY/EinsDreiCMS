@@ -2,6 +2,25 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 5: Mehrsprachigkeit, SEO, Zwischenspeicher
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Sprachen lollis.ch | Öffentliche Seite Deutsch, Englisch, Französisch, Italienisch; Verwaltung und Editor Deutsch und Englisch. | Vorgabe Alexander (statt «einsprachig Deutsch» im PRD). |
+| Sprachadressen | Deutsch ohne Präfix (`/preise`), die anderen mit (`/fr/preise`). `/de/…` leitet dauerhaft auf die Adresse ohne Präfix. Umgesetzt mit `proxy.ts` (Next.js 16), der die Sprache als Kopfzeile weitergibt; die Seiten bleiben, wie sie sind. | Eine Adresse pro Inhalt und Sprache; kein Umbau aller Routen. |
+| Adressen (Slugs) | Gelten für alle Sprachen (`/fr/preise`, `/it/girls/lena`). | Einfacher zu pflegen; Weiterleitungen und Wochenplan bleiben sprachunabhängig. Übersetzte Slugs lassen sich später ergänzen. |
+| Was übersetzbar ist | Texte, Blöcke, Navigation, Altershinweis, Öffnungszeiten-Tage, Preis-Bezeichnungen, Profil-Texte und Listen. Gemeinsam: Namen, Adressen, Preise, Daten, Bilder. Kundenstimmen bleiben im Original. | Preise und Fotos dürfen sich nicht pro Sprache unterscheiden; Kundenstimmen sind Zitate. |
+| Fehlende Übersetzung | Es erscheint der deutsche Text (Rückfall pro Feld, PRD). Eine Seite gilt als übersetzt, sobald sie in der Sprache einen eigenen Titel hat. Nicht übersetzte Seiten: deutscher Inhalt mit `lang="de-CH"`, kurzer Hinweis in der Sprache der Seite, kanonisch die deutsche Seite, kein hreflang-Eintrag, nicht in der Sitemap. | Keine Doppelinhalte für Suchmaschinen; Barrierefreiheit (Sprache des Inhalts ausgezeichnet). |
+| Felder nachträglich übersetzbar | Der Migrations-Generator verschiebt die Werte in `<tabelle>_locales` (als Standardsprache), Listen erhalten `locale`. Entwürfe und Versionen aus der Zeit ohne Sprachen gelten als Standardsprache. | Vorhandene Inhalte (Import, Railway) bleiben erhalten. |
+| Veröffentlichen pro Sprache | Veröffentlichen übernimmt nur den Entwurf der gewählten Sprache (plus gemeinsame Felder); Entwürfe anderer Sprachen bleiben liegen. Etappe 3 hatte alle Sprachen zusammen veröffentlicht. | Sonst ginge mit einer deutschen Änderung eine ungeprüfte Übersetzung live. |
+| Weiterleitung bei Adressänderung | Inhaltstypen geben ihre Adresse an (`url` in `defineCollection`), das Projekt nennt den Inhaltstyp für Weiterleitungen (`redirects` in `defineConfig`). Ändert sich die veröffentlichte Adresse, legt der Kern eine Weiterleitung an, kürzt Ketten ab und vermeidet Schleifen – pro übersetzter Sprache. | PRD «Weiterleitung wird automatisch angelegt». |
+| Zwischenspeicher | Daten für Besucher werden zwischengespeichert (`unstable_cache`, Next.js 16 ohne Cache Components). Der Schlüssel enthält den **Änderungsstand** pro Inhaltstyp aus der Tabelle `einsdrei_changes`, den der Kern bei jeder sichtbaren Änderung hochzählt – aus jedem Prozess. Erneuert wird also gezielt, was sich geändert hat, auch nach Skripten (Import) und mit mehreren Instanzen; Bearbeitende lesen immer frisch. | `revalidateTag` erneuert nur im eigenen Prozess und nur aus einer Anfrage heraus; Änderungen aus Skripten blieben unsichtbar. Cache Components hätten den Umbau aller Seiten verlangt (Cookies für Altershinweis, Thema, Bearbeitende). |
+| Benachrichtigung nach dem Speichern | `createCms({ onChange })` meldet jede Änderung (Inhaltstyp, Eintrag, sichtbar ja/nein, Adressen davor und danach). | Für Module (Webhooks, Suchindex) in Etappe 6; heute ohne Verwendung in lollis.ch. |
+| Strukturierte Daten | schema.org `LocalBusiness` aus den Firmendaten (Adresse, Telefon, Öffnungszeiten, Karte); Öffnungszeiten nur, wenn sie sich eindeutig lesen lassen. | PRD «strukturierte Daten»; nichts raten. |
+| Sprache der Verwaltung | Pro Person im Konto wählbar (Deutsch, English, wie im Browser), Spalte `ui_locale`; vor der Anmeldung nach dem Browser. Beschriftungen der Konfiguration zweisprachig (`label: { de, en }`), Rückfall Deutsch. | Vorgabe «Backend Deutsch und Englisch». |
+| Meldungen des Kerns | Bleiben im Code deutsch; die Schnittstelle übersetzt sie anhand einer Tabelle (Vorlage mit Platzhaltern) in die Sprache der Oberfläche (`x-einsdrei-locale`, sonst Einstellung, sonst Browser). Ein Test prüft, dass jede Meldung übersetzt ist. | Keine Umstellung der rund 60 Fehlerstellen; eine Stelle für alle Übersetzungen. |
+| Übersetzung Startseite | Startseite auf Englisch, Französisch und Italienisch übersetzt und als **Entwurf** gespeichert (`scripts/uebersetzung-startseite.ts`); Veröffentlichen nach Prüfung durch Alexander oder den Kunden. | Antwort Alexander: «Du übersetzt eine Seite». |
+
 ## 27.11.2026 – Etappe 4: Live-Bearbeitung
 
 | Thema | Entscheid | Begründung |
