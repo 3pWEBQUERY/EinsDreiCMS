@@ -9,9 +9,11 @@ import type { ReactNode } from "react";
 import { Address, OpeningHours } from "../src/site/Footer";
 import { Picture } from "../src/site/Picture";
 import { RichText } from "../src/site/RichText";
+import type { Locale } from "../einsdrei.config";
 import {
   getFaqs,
   getJobs,
+  getLocale,
   getMarker,
   getProfiles,
   getServices,
@@ -22,6 +24,7 @@ import {
   type Profile,
   type Site,
 } from "../src/site/data";
+import { localizeHref, REGION, translator, type Translate } from "../src/site/i18n";
 import type { pageBlocks } from "./definitions";
 
 export type PageBlock = BlockItem<(typeof pageBlocks)[number]>;
@@ -37,6 +40,8 @@ interface Context {
   ref: DocRef;
   /** Pfad des Blocks, z. B. `content.2`. */
   path: string;
+  locale: Locale;
+  t: Translate;
 }
 
 /** Markierung eines Blockfelds; im Bearbeiten-Modus erscheinen leere Felder mit Platzhalter. */
@@ -75,24 +80,27 @@ function Action({
   action,
   variant = "secondary",
   mark,
+  locale,
 }: {
   action: { label: string | null; href: string | null };
   variant?: "primary" | "secondary" | "link";
   mark?: MarkAttributes;
+  locale: Locale;
 }) {
   if (!action.label || !action.href) {
     return null;
   }
+  const href = localizeHref(action.href, locale);
   if (variant === "link") {
     return (
-      <a className="l-more" href={action.href}>
+      <a className="l-more" href={href}>
         <span {...mark}>{action.label}</span>
         <ArrowRight className="l-icon l-icon--sm" aria-hidden />
       </a>
     );
   }
   return (
-    <a className={`l-button l-button--${variant}`} href={action.href} {...mark}>
+    <a className={`l-button l-button--${variant}`} href={href} {...mark}>
       {action.label}
     </a>
   );
@@ -140,18 +148,19 @@ function Hero({ block, ctx }: { block: Of<"hero">; ctx: Context }) {
           </p>
         ) : null}
         <div className="l-actions">
-          <Action action={block.primary} variant="primary" mark={field(ctx, "primary.label")} />
-          <Action action={block.secondary} mark={field(ctx, "secondary.label")} />
+          <Action action={block.primary} variant="primary" mark={field(ctx, "primary.label")} locale={ctx.locale} />
+          <Action action={block.secondary} mark={field(ctx, "secondary.label")} locale={ctx.locale} />
         </div>
       </div>
     </section>
   );
 }
 
-export function ProfileCard({ profile, eager = false, mark }: { profile: Profile; eager?: boolean; mark: Marker }) {
+export function ProfileCard({ profile, eager = false, mark, locale }: { profile: Profile; eager?: boolean; mark: Marker; locale: Locale }) {
+  const status = presenceLabel(profile, locale);
   return (
     <li className="l-card" {...mark.entry({ collection: "profiles", id: profile.id }, { label: profile.name ?? "Profil", status: profile.status })}>
-      <a className="l-card__link" href={`/girls/${profile.slug}`}>
+      <a className="l-card__link" href={localizeHref(`/girls/${profile.slug ?? ""}`, locale)}>
         <span className="l-card__media">
           {profile.portrait ? (
             <Picture image={profile.portrait} sizes="(min-width: 1280px) 280px, (min-width: 768px) 30vw, 46vw" className="l-card__image" priority={eager} decorative />
@@ -159,7 +168,7 @@ export function ProfileCard({ profile, eager = false, mark }: { profile: Profile
         </span>
         <span className="l-card__caption">
           <span className="l-card__name">{profile.name}</span>
-          {presenceLabel(profile) ? <span className="l-label l-card__status">{presenceLabel(profile)}</span> : null}
+          {status ? <span className="l-label l-card__status">{status}</span> : null}
         </span>
       </a>
     </li>
@@ -180,16 +189,16 @@ async function Profiles({ block, ctx }: { block: Of<"profiles">; ctx: Context })
       </div>
       {profiles.length === 0 ? (
         <p className="l-empty">
-          {block.show === "upcoming" ? "Neue Girls werden hier angekündigt, sobald die Termine feststehen." : "Diese Woche sind die Profile noch nicht eingetragen. Ruf an – wir sagen dir gerne, wer da ist."}
+          {block.show === "upcoming" ? ctx.t("noProfilesUpcoming") : ctx.t("noProfilesCurrent")}
         </p>
       ) : (
         <ul className="l-cards">
           {profiles.map((profile) => (
-            <ProfileCard key={profile.id} profile={profile} mark={ctx.mark} />
+            <ProfileCard key={profile.id} profile={profile} mark={ctx.mark} locale={ctx.locale} />
           ))}
         </ul>
       )}
-      <Action action={block.action} variant="link" mark={field(ctx, "action.label")} />
+      <Action action={block.action} variant="link" mark={field(ctx, "action.label")} locale={ctx.locale} />
     </Section>
   );
 }
@@ -207,11 +216,11 @@ function HappyHour({ block, ctx }: { block: Of<"happyHour">; ctx: Context }) {
     );
   }
   return (
-    <Section className="l-happy" label={happy.title ?? "Happy Hour"} ctx={ctx}>
+    <Section className="l-happy" label={happy.title ?? ctx.t("happyHour")} ctx={ctx}>
       <div className="l-happy__inner" {...ctx.mark.entry({ global: "promotions" }, { label: "Aktionen" })}>
         <p className="l-label l-happy__label">
           <Clock className="l-icon l-icon--sm" aria-hidden />
-          {`${happy.title ?? "Happy Hour"}${happy.hours ? ` · ${happy.hours}` : ""}`}
+          {`${happy.title ?? ctx.t("happyHour")}${happy.hours ? ` · ${happy.hours}` : ""}`}
         </p>
         <p className="l-happy__offers">
           {happy.offers.map((offer, index) => (
@@ -250,7 +259,7 @@ function ImageText({ block, ctx }: { block: Of<"imageText">; ctx: Context }) {
       <div className="l-split__text">
         <Heading text={block.heading} first={ctx.first} mark={field(ctx, "heading", "Überschrift")} editable={ctx.mark.on} />
         <RichText value={block.body} mark={field(ctx, "body", "Text")} editable={ctx.mark.on} />
-        <Action action={block.action} variant="link" mark={field(ctx, "action.label")} />
+        <Action action={block.action} variant="link" mark={field(ctx, "action.label")} locale={ctx.locale} />
       </div>
     </Section>
   );
@@ -279,7 +288,7 @@ function Gallery({ block, ctx }: { block: Of<"gallery">; ctx: Context }) {
           ) : null,
         )}
       </ul>
-      <Action action={block.action} variant="link" mark={field(ctx, "action.label")} />
+      <Action action={block.action} variant="link" mark={field(ctx, "action.label")} locale={ctx.locale} />
     </Section>
   );
 }
@@ -287,10 +296,10 @@ function Gallery({ block, ctx }: { block: Of<"gallery">; ctx: Context }) {
 async function Testimonials({ block, ctx }: { block: Of<"testimonials">; ctx: Context }) {
   const items = await getTestimonials(block.limit);
   if (items.length === 0) {
-    return <Hidden ctx={ctx} label={block.heading ?? "Kundenstimmen"} reason="Kundenstimmen: Noch keine veröffentlicht – erfassen in der Verwaltung. Für Besucher unsichtbar." />;
+    return <Hidden ctx={ctx} label={block.heading ?? ctx.t("testimonials")} reason="Kundenstimmen: Noch keine veröffentlicht – erfassen in der Verwaltung. Für Besucher unsichtbar." />;
   }
   return (
-    <Section className="l-section--wide l-quotes" label={block.heading ?? "Kundenstimmen"} ctx={ctx}>
+    <Section className="l-section--wide l-quotes" label={block.heading ?? ctx.t("testimonials")} ctx={ctx}>
       <span id="kundenstimmen" className="l-anchor" />
       <Heading text={block.heading} first={ctx.first} mark={field(ctx, "heading", "Überschrift")} editable={ctx.mark.on} />
       <ul className="l-quotes__list">
@@ -328,19 +337,19 @@ function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
           <div>
             <Sub className="l-label">
               <Clock className="l-icon l-icon--sm" aria-hidden />
-              Öffnungszeiten
+              {ctx.t("openingHours")}
             </Sub>
-            <OpeningHours hours={company.openingHours} />
+            <OpeningHours hours={company.openingHours} suffix={ctx.t("hoursSuffix")} />
           </div>
           <div>
             <Sub className="l-label">
               <MapPin className="l-icon l-icon--sm" aria-hidden />
-              Adresse
+              {ctx.t("address")}
             </Sub>
             <Address company={company} />
             {company.mapLink ? (
               <a className="l-more" href={company.mapLink} rel="noopener noreferrer">
-                Route planen
+                {ctx.t("route")}
                 <ArrowRight className="l-icon l-icon--sm" aria-hidden />
               </a>
             ) : null}
@@ -349,7 +358,7 @@ function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
         {company.phone ? (
           <a className="l-button l-button--primary" href={telHref(company.phone)}>
             <Phone className="l-icon" aria-hidden />
-            {`Anrufen ${company.phone}`}
+            {`${ctx.t("call")} ${company.phone}`}
           </a>
         ) : null}
         {company.phoneNote ? <p className="l-muted">{company.phoneNote}</p> : null}
@@ -363,16 +372,15 @@ function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
   );
 }
 
-const CHF = new Intl.NumberFormat("de-CH");
-
 const PRICE_GROUPS = [
-  { key: "visit", title: "Preise im Haus", column: "Dauer" },
-  { key: "escort", title: "Escort", column: "Dauer" },
-  { key: "travel", title: "Anfahrt", column: "Distanz" },
+  { key: "visit", title: "pricesVisit", column: "duration" },
+  { key: "escort", title: "pricesEscort", column: "duration" },
+  { key: "travel", title: "pricesTravel", column: "distance" },
 ] as const;
 
 async function Prices({ block, ctx }: { block: Of<"prices">; ctx: Context }) {
   const services = await getServices();
+  const CHF = new Intl.NumberFormat(REGION[ctx.locale].intl);
   const included = services.filter((service) => service.category === "included");
   const notes = ctx.site.promotions.priceNotes;
   const notice = ctx.site.promotions.notice;
@@ -390,12 +398,12 @@ async function Prices({ block, ctx }: { block: Of<"prices">; ctx: Context }) {
           }
           return (
             <table key={group.key} className="l-table">
-              <caption>{group.title}</caption>
+              <caption>{ctx.t(group.title)}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{group.column}</th>
+                  <th scope="col">{ctx.t(group.column)}</th>
                   <th scope="col" className="l-table__price">
-                    Preis
+                    {ctx.t("price")}
                   </th>
                 </tr>
               </thead>
@@ -416,7 +424,7 @@ async function Prices({ block, ctx }: { block: Of<"prices">; ctx: Context }) {
       </div>
       {included.length > 0 ? (
         <div className="l-prices__included">
-          <Sub className="l-label">Ab 30 Minuten inklusive</Sub>
+          <Sub className="l-label">{ctx.t("included")}</Sub>
           <ul className="l-tags">
             {included.map((service) => (
               <li key={service.id}>{service.name}</li>
@@ -426,7 +434,7 @@ async function Prices({ block, ctx }: { block: Of<"prices">; ctx: Context }) {
       ) : null}
       {notes.length > 0 ? (
         <div className="l-prices__notes">
-          <Sub className="l-label">Gut zu wissen</Sub>
+          <Sub className="l-label">{ctx.t("goodToKnow")}</Sub>
           <ul className="l-notes">
             {notes.map((note) => (
               <li key={note.id}>{note.text}</li>
@@ -464,7 +472,7 @@ async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
   return (
     <Section className="l-section--text l-jobs" ctx={ctx}>
       <Heading text={block.heading} first={ctx.first} mark={field(ctx, "heading", "Überschrift (optional)")} editable={ctx.mark.on} />
-      {jobs.length === 0 ? <p className="l-empty">Zurzeit gibt es keine offenen Stellen.</p> : null}
+      {jobs.length === 0 ? <p className="l-empty">{ctx.t("noJobs")}</p> : null}
       {jobs.map((job) => {
         const Title = block.heading ? "h3" : "h2";
         return (
@@ -477,7 +485,7 @@ async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
       {phone ? (
         <a className="l-button l-button--primary" href={telHref(phone)}>
           <Phone className="l-icon" aria-hidden />
-          {`Anrufen ${phone}`}
+          {`${ctx.t("call")} ${phone}`}
         </a>
       ) : null}
     </Section>
@@ -485,7 +493,8 @@ async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
 }
 
 export async function Blocks({ page, site, hasTitle = false }: { page: Page; site: Site; hasTitle?: boolean }) {
-  const mark = await getMarker();
+  const [mark, locale] = await Promise.all([getMarker(), getLocale()]);
+  const t = translator(locale);
   const ref: DocRef = { collection: "pages", id: page.id };
   return (
     <>
@@ -493,7 +502,7 @@ export async function Blocks({ page, site, hasTitle = false }: { page: Page; sit
       {mark.on ? <span hidden {...mark.entry(ref, { primary: true, label: page.title ?? "Seite" })} /> : null}
       {page.content.map((block, index) => {
         // Steht der Seitentitel schon als h1 darüber, trägt kein Block die Hauptüberschrift.
-        const ctx: Context = { site, page, first: index === 0 && !hasTitle, mark, ref, path: `content.${String(index)}` };
+        const ctx: Context = { site, page, first: index === 0 && !hasTitle, mark, ref, path: `content.${String(index)}`, locale, t };
         switch (block.type) {
           case "hero":
             return <Hero key={block.id} block={block} ctx={ctx} />;

@@ -83,6 +83,17 @@ describe("Nach dem Speichern: Weiterleitungen und Benachrichtigung", () => {
     expect(changes.some((change) => change.slug === "redirects" && change.visible)).toBe(true);
   });
 
+  it("zählt den Änderungsstand pro Inhaltstyp hoch – nur bei sichtbaren Änderungen, für alle Prozesse", async () => {
+    const other = testCms(config, database.pool); // z. B. ein Skript oder eine zweite Instanz
+    const before = await cms.contentVersions();
+    const page = await other.system.collections.pages.create({ data: { title: "Zähler", slug: "zaehler" } });
+    expect((await cms.contentVersions())["collection:pages"]).toBe(before["collection:pages"]);
+    await other.system.collections.pages.update({ id: page.id, status: "published", data: {} });
+    const after = await cms.contentVersions();
+    expect(after["collection:pages"]).toBe((before["collection:pages"] ?? 0) + 1);
+    expect(after["collection:redirects"]).toBe(before["collection:redirects"]);
+  });
+
   it("bricht das Speichern nicht ab, wenn die Benachrichtigung scheitert", async () => {
     const errors: unknown[] = [];
     const failing = testCms(config, database.pool, undefined, undefined, {

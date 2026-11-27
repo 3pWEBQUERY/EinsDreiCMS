@@ -9,7 +9,9 @@ export function NavList({ items }: { items: { id: string; label: string | null; 
     <ul className="l-nav__list">
       {items.map((item) => {
         const href = item.href ?? "/";
-        const current = href === path || (href !== "/" && path.startsWith(`${href}/`));
+        // Startseite (auch /fr) nur genau dort markieren, nicht auf allen Unterseiten.
+        const home = href === "/" || /^\/[a-z]{2}$/.test(href);
+        const current = href === path || (!home && path.startsWith(`${href}/`));
         return (
           <li key={item.id}>
             <a className="l-nav__link" href={href} aria-current={current ? "page" : undefined}>

@@ -1,12 +1,44 @@
 /**
- * Daten für die öffentliche Seite. Besucher lesen mit `cms.as(null)`: nur Veröffentlichtes.
- * Angemeldete Bearbeitende sehen den Arbeitsstand (Entwürfe) und erhalten den Live-Editor.
+ * Daten für die öffentliche Seite. Besucher lesen mit `cms.as(null)`: nur Veröffentlichtes, zwischengespeichert
+ * und beim Veröffentlichen gezielt erneuert (siehe `src/cms.ts`). Angemeldete Bearbeitende sehen den
+ * Arbeitsstand (Entwürfe), ungespeichert, und erhalten den Live-Editor.
  */
 import { createMarker, getEditorUser } from "@einsdrei/cms-editor";
+import { unstable_cache } from "next/cache";
+import { headers } from "next/headers";
 import { cache } from "react";
+import { DEFAULT_LOCALE, LOCALES, localePath, type Locale } from "../../einsdrei.config";
 import { cms } from "../cms";
+import { REGION, translator, type Translate } from "./i18n";
 
 const visitor = () => cms.as(null);
+
+/** Sprache der Anfrage (gesetzt von `proxy.ts` anhand des Präfixes). */
+export const getLocale = cache(async (): Promise<Locale> => {
+  const value = (await headers()).get("x-lollis-locale");
+  return LOCALES.some((locale) => locale.code === value) ? (value as Locale) : DEFAULT_LOCALE;
+});
+
+/** Pfad der Anfrage ohne Sprachpräfix (z. B. `/preise` auch unter `/fr/preise`). */
+export const getPath = cache(async (): Promise<string> => (await headers()).get("x-lollis-path") ?? "/");
+
+/** Texte der Oberfläche in der Sprache der Anfrage. */
+export const getT = cache(async (): Promise<Translate> => translator(await getLocale()));
+
+/** Status einer Profilkarte: «Diese Woche», «Ab 2. Dezember», «Demnächst» – oder nichts (nicht eingeplant). */
+export function presenceLabel(profile: { presence: { from: string | null; until: string | null; announce: boolean } }, locale: Locale): string | null {
+  const t = translator(locale);
+  const day = today();
+  const { from, until } = profile.presence;
+  if (from && until && from <= day && until >= day) {
+    return t("thisWeek");
+  }
+  if (from && from > day) {
+    const date = new Intl.DateTimeFormat(REGION[locale].intl, { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${from}T00:00:00Z`));
+    return t("from", { date });
+  }
+  return profile.presence.announce ? t("upcoming") : null;
+}
 
 /** Angemeldete Person mit Zugang zur Verwaltung, sonst `null` (Besucher). Einmal pro Anfrage. */
 export const getEditor = cache(() => getEditorUser(cms));
@@ -14,9 +46,34 @@ export const getEditor = cache(() => getEditorUser(cms));
 /** Markierungen für den Live-Editor – für Besucher leer. */
 export const getMarker = cache(async () => createMarker((await getEditor()) !== null));
 
+/** Zeitpunkte kommen aus dem Zwischenspeicher als Text zurück. */
+function revive<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value), (key, item: unknown) =>
+    key.endsWith("At") && typeof item === "string" && /^\d{4}-\d{2}-\d{2}T/.test(item) ? new Date(item) : item,
+  ) as T;
+}
+
+/** Änderungsstände aller Inhalte, einmal pro Anfrage (eine kleine Abfrage). */
+const getVersions = cache(() => cms.contentVersions());
+
+/**
+ * Für Besucher: Ergebnis zwischenspeichern. Der Schlüssel enthält den Änderungsstand der Inhalte, aus denen
+ * es stammt (und der Mediathek): Wird etwas davon veröffentlicht – über Verwaltung, Editor, Schnittstelle oder
+ * ein Skript –, gilt ab der nächsten Anfrage ein neuer Schlüssel. Bearbeitende lesen immer frisch.
+ */
+function cached<A extends unknown[], R>(name: string, sources: string[], load: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  const keys = [...sources, "media"];
+  const stored = unstable_cache((_version: string, ...args: A) => load(...args), ["lollis", name], { revalidate: 86_400 });
+  return async (...args: A) => {
+    const versions = await getVersions();
+    const version = keys.map((key) => `${key}=${String(versions[key] ?? 0)}`).join(",");
+    return revive(await stored(version, ...args));
+  };
+}
+
 async function reader() {
-  const user = await getEditor();
-  return { api: user ? cms.as(user) : visitor(), staff: user !== null };
+  const [user, locale] = await Promise.all([getEditor(), getLocale()]);
+  return { api: user ? cms.as(user) : visitor(), staff: user !== null, locale };
 }
 
 /** Für Bearbeitende: Einträge mit offenem Entwurf im Arbeitsstand zeigen. */
@@ -29,10 +86,9 @@ export function today(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-export const getSite = cache(async () => {
-  const { api, staff } = await reader();
+const loadSite = async (locale: Locale, draft: boolean, api = visitor()) => {
   const globals = api.globals;
-  const options = { draft: staff };
+  const options = { draft, locale };
   const [company, promotions, navigation, ageGate] = await Promise.all([
     globals.company.get(options),
     globals.promotions.get(options),
@@ -40,96 +96,180 @@ export const getSite = cache(async () => {
     globals["age-gate"].get(options),
   ]);
   return { company, promotions, navigation, ageGate };
+};
+const siteForVisitors = cached("site", ["global:company", "global:promotions", "global:navigation", "global:age-gate"], (locale: Locale) =>
+  loadSite(locale, false),
+);
+
+export const getSite = cache(async () => {
+  const { api, staff, locale } = await reader();
+  return staff ? loadSite(locale, true, api) : siteForVisitors(locale);
 });
 
-export type Site = Awaited<ReturnType<typeof getSite>>;
+export type Site = Awaited<ReturnType<typeof loadSite>>;
 
-export const getPage = cache(async (slug: string) => {
-  const { api, staff } = await reader();
-  const result = await api.collections.pages.find({ where: { slug: { equals: slug } }, limit: 1 });
+/** Sprachen, in die ein Eintrag übersetzt ist (eigener Wert in `field`, ohne Rückfall); Deutsch immer. */
+async function translatedLocales(collection: "pages", id: string, field: "title"): Promise<Locale[]> {
+  const result: Locale[] = [DEFAULT_LOCALE];
+  for (const { code } of LOCALES) {
+    if (code === DEFAULT_LOCALE) {
+      continue;
+    }
+    const doc = await visitor().collections[collection].findById(id, { locale: code, fallback: false });
+    if (doc?.[field]) {
+      result.push(code);
+    }
+  }
+  return result;
+}
+
+const pageForVisitors = cached("page", ["collection:pages"], async (slug: string, locale: Locale) => {
+  const result = await visitor().collections.pages.find({ where: { slug: { equals: slug } }, limit: 1, locale });
   const doc = result.docs[0] ?? null;
-  return doc && staff ? ((await api.collections.pages.findById(doc.id, { draft: true })) ?? doc) : doc;
+  return doc ? { doc, translations: await translatedLocales("pages", doc.id, "title") } : null;
 });
 
-export type Page = NonNullable<Awaited<ReturnType<typeof getPage>>>;
+/** Seite mit den Sprachen, in die sie übersetzt ist (für hreflang, Sprachumschalter, kanonische Adresse). */
+export const getPage = cache(async (slug: string) => {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return pageForVisitors(slug, locale);
+  }
+  const result = await api.collections.pages.find({ where: { slug: { equals: slug } }, limit: 1, locale });
+  const found = result.docs[0];
+  if (!found) {
+    return null;
+  }
+  const doc = (await api.collections.pages.findById(found.id, { draft: true, locale })) ?? found;
+  return { doc, translations: await translatedLocales("pages", doc.id, "title") };
+});
 
-export async function getProfiles(show: "current" | "upcoming", limit: number | null) {
-  const day = today();
+export type Page = NonNullable<Awaited<ReturnType<typeof getPage>>>["doc"];
+
+const profilesForVisitors = cached("profiles", ["collection:profiles"], async (show: "current" | "upcoming", limit: number | null, day: string, locale: Locale) => {
+  const result = await visitor().collections.profiles.find(profileQuery(show, limit, day, locale));
+  return result.docs;
+});
+
+function profileQuery(show: "current" | "upcoming", limit: number | null, day: string, locale: Locale) {
   const where =
     show === "current"
       ? { and: [{ "presence.from": { lte: day } }, { "presence.until": { gte: day } }] }
       : { or: [{ "presence.from": { gt: day } }, { and: [{ "presence.announce": { equals: true } }, { "presence.from": { exists: false } }] }] };
-  const { api, staff } = await reader();
-  const result = await api.collections.profiles.find({
+  return {
     where,
-    sort: show === "current" ? ["name"] : ["presence.from", "name"],
-    ...(limit ? { limit } : { pagination: false }),
-  });
-  return staff ? working(result.docs, (id) => api.collections.profiles.findById(id, { draft: true })) : result.docs;
+    locale,
+    sort: show === "current" ? (["name"] as const) : (["presence.from", "name"] as const),
+    ...(limit ? { limit } : { pagination: false as const }),
+  } as const;
+}
+
+export async function getProfiles(show: "current" | "upcoming", limit: number | null) {
+  const { api, staff, locale } = await reader();
+  // Das Datum gehört zum Schlüssel: Um Mitternacht wechselt «Diese Woche» ohne Veröffentlichen.
+  if (!staff) {
+    return profilesForVisitors(show, limit, today(), locale);
+  }
+  const result = await api.collections.profiles.find(profileQuery(show, limit, today(), locale));
+  return working(result.docs, (id) => api.collections.profiles.findById(id, { draft: true, locale }));
 }
 
 export type Profile = Awaited<ReturnType<typeof getProfiles>>[number];
 
+const testimonialsForVisitors = cached("testimonials", ["collection:testimonials"], async (limit: number | null, locale: Locale) =>
+  (await visitor().collections.testimonials.find({ sort: ["order", "createdAt"], locale, ...(limit ? { limit } : { pagination: false }) })).docs,
+);
+
 export async function getTestimonials(limit: number | null) {
-  const { api, staff } = await reader();
-  const result = await api.collections.testimonials.find({ sort: ["order", "createdAt"], ...(limit ? { limit } : { pagination: false }) });
-  return staff ? working(result.docs, (id) => api.collections.testimonials.findById(id, { draft: true })) : result.docs;
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return testimonialsForVisitors(limit, locale);
+  }
+  const result = await api.collections.testimonials.find({ sort: ["order", "createdAt"], locale, ...(limit ? { limit } : { pagination: false }) });
+  return working(result.docs, (id) => api.collections.testimonials.findById(id, { draft: true, locale }));
 }
 
-/** Status einer Profilkarte: «Diese Woche», «Ab 2. Dezember», «Demnächst» – oder nichts (nicht eingeplant). */
-export function presenceLabel(profile: Profile): string | null {
-  const day = today();
-  const { from, until } = profile.presence;
-  if (from && until && from <= day && until >= day) {
-    return "Diese Woche";
+const servicesForVisitors = cached("services", ["collection:services"], async (locale: Locale) =>
+  (await visitor().collections.services.find({ sort: ["order", "name"], locale, pagination: false })).docs,
+);
+
+export async function getServices() {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return servicesForVisitors(locale);
   }
-  if (from && from > day) {
-    return `Ab ${new Intl.DateTimeFormat("de-CH", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${from}T00:00:00Z`))}`;
-  }
-  return profile.presence.announce ? "Demnächst" : null;
+  const result = await api.collections.services.find({ sort: ["order", "name"], locale, pagination: false });
+  return working(result.docs, (id) => api.collections.services.findById(id, { draft: true, locale }));
 }
+
+const faqsForVisitors = cached("faqs", ["collection:faqs"], async (locale: Locale) =>
+  (await visitor().collections.faqs.find({ sort: ["order", "createdAt"], locale, pagination: false })).docs,
+);
+
+export async function getFaqs() {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return faqsForVisitors(locale);
+  }
+  const result = await api.collections.faqs.find({ sort: ["order", "createdAt"], locale, pagination: false });
+  return working(result.docs, (id) => api.collections.faqs.findById(id, { draft: true, locale }));
+}
+
+const jobsForVisitors = cached("jobs", ["collection:jobs"], async (locale: Locale) =>
+  (await visitor().collections.jobs.find({ sort: ["order", "createdAt"], locale, pagination: false })).docs,
+);
+
+export async function getJobs() {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return jobsForVisitors(locale);
+  }
+  const result = await api.collections.jobs.find({ sort: ["order", "createdAt"], locale, pagination: false });
+  return working(result.docs, (id) => api.collections.jobs.findById(id, { draft: true, locale }));
+}
+
+const profileForVisitors = cached("profile", ["collection:profiles"], async (slug: string, locale: Locale) => {
+  const result = await visitor().collections.profiles.find({ where: { slug: { equals: slug } }, limit: 1, locale });
+  return result.docs[0] ?? null;
+});
+
+export const getProfile = cache(async (slug: string) => {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return profileForVisitors(slug, locale);
+  }
+  const result = await api.collections.profiles.find({ where: { slug: { equals: slug } }, limit: 1, locale });
+  const doc = result.docs[0] ?? null;
+  return doc ? ((await api.collections.profiles.findById(doc.id, { draft: true, locale })) ?? doc) : doc;
+});
 
 /** Telefonnummer für tel:-Links (nur Ziffern und +). */
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
-export async function getServices() {
-  const { api, staff } = await reader();
-  const result = await api.collections.services.find({ sort: ["order", "name"], pagination: false });
-  return staff ? working(result.docs, (id) => api.collections.services.findById(id, { draft: true })) : result.docs;
-}
-
-export async function getFaqs() {
-  const { api, staff } = await reader();
-  const result = await api.collections.faqs.find({ sort: ["order", "createdAt"], pagination: false });
-  return staff ? working(result.docs, (id) => api.collections.faqs.findById(id, { draft: true })) : result.docs;
-}
-
-export async function getJobs() {
-  const { api, staff } = await reader();
-  const result = await api.collections.jobs.find({ sort: ["order", "createdAt"], pagination: false });
-  return staff ? working(result.docs, (id) => api.collections.jobs.findById(id, { draft: true })) : result.docs;
-}
-
-export const getProfile = cache(async (slug: string) => {
-  const { api, staff } = await reader();
-  const result = await api.collections.profiles.find({ where: { slug: { equals: slug } }, limit: 1 });
-  const doc = result.docs[0] ?? null;
-  return doc && staff ? ((await api.collections.profiles.findById(doc.id, { draft: true })) ?? doc) : doc;
-});
-
 /** Weiterleitung für eine alte Adresse (ohne Schrägstrich am Ende). */
-export async function getRedirect(path: string) {
+export const getRedirect = cached("redirect", ["collection:redirects"], async (path: string) => {
   const result = await visitor().collections.redirects.find({ where: { from: { equals: path } }, limit: 1 });
   return result.docs[0] ?? null;
-}
+});
 
-/** Veröffentlichte Seiten und Profile für die Sitemap. */
+/** Veröffentlichte Seiten (pro übersetzter Sprache) und Profile (in allen Sprachen) für die Sitemap. */
 export async function getSitemapEntries() {
   const [pages, profiles] = await Promise.all([
     visitor().collections.pages.find({ pagination: false }),
     visitor().collections.profiles.find({ pagination: false }),
   ]);
-  return { pages: pages.docs, profiles: profiles.docs };
+  const pageEntries = await Promise.all(
+    pages.docs.map(async (page) => {
+      const path = page.slug === "start" ? "/" : `/${page.slug ?? ""}`;
+      const locales = await translatedLocales("pages", page.id, "title");
+      return { path, locales, lastModified: page.updatedAt };
+    }),
+  );
+  const all = LOCALES.map((locale) => locale.code);
+  return [
+    ...pageEntries,
+    ...profiles.docs.map((profile) => ({ path: `/girls/${profile.slug ?? ""}`, locales: all, lastModified: profile.updatedAt })),
+  ].map((entry) => ({ ...entry, versions: entry.locales.map((code) => ({ locale: code, url: localePath(code, entry.path) })) }));
 }

@@ -39,13 +39,16 @@ export interface EditorMountProps {
   adminPath?: string;
   /** Zusätzliche Werkzeuge des Projekts (Client-Komponenten), z. B. ein Wochenplan. */
   tools?: { id: string; label: string; panel: ReactNode }[];
+  /** Sprache der Seite (Code aus der Konfiguration); Änderungen werden in dieser Sprache gespeichert. */
+  locale?: string;
 }
 
 /**
  * Bindet den Live-Editor ein. Nur für Bearbeitende rendern: Der Editor-Code wird erst im Browser
  * nachgeladen, Besucher erhalten weder Code noch Stile.
  */
-export function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admin", tools = [] }: EditorMountProps) {
+export function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admin", tools = [], locale }: EditorMountProps) {
+  const option = locale ? cms.config.localization?.locales.find((candidate) => candidate.code === locale) : undefined;
   const permissions = cms.permissions(user);
   const media = cms.mediaPermissions(user);
   const toolList: EditorTool[] = tools.map((tool) => ({ id: tool.id, label: tool.label, panel: tool.panel }));
@@ -58,6 +61,7 @@ export function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admi
       adminPath={adminPath.replace(/\/+$/, "")}
       user={{ name: user.name ?? user.email, email: user.email }}
       tools={toolList}
+      locale={option ? { code: option.code, label: option.label } : undefined}
     />
   );
 }

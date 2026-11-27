@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { AGE_COOKIE, AgeGate } from "../../src/site/AgeGate";
 import { EditorMount } from "@einsdrei/cms-editor";
 import { cms } from "../../src/cms";
-import { getEditor, getMarker, getSite } from "../../src/site/data";
+import { getEditor, getLocale, getMarker, getPath, getSite, getT } from "../../src/site/data";
+import { REGION } from "../../src/site/i18n";
 import { WeekPlan } from "../../src/site/WeekPlan";
 import { Footer } from "../../src/site/Footer";
 import { CallBar, Header } from "../../src/site/Header";
@@ -28,11 +29,11 @@ export const viewport: Viewport = {
 };
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const [site, jar, editor, mark] = await Promise.all([getSite(), cookies(), getEditor(), getMarker()]);
+  const [site, jar, editor, mark, locale, t, path] = await Promise.all([getSite(), cookies(), getEditor(), getMarker(), getLocale(), getT(), getPath()]);
   // Bearbeitende sind volljährig angemeldet: kein Altershinweis.
   const confirmed = editor !== null || jar.get(AGE_COOKIE)?.value === "1";
   return (
-    <html lang="de-CH" suppressHydrationWarning>
+    <html lang={REGION[locale].lang} suppressHydrationWarning>
       <head>
         {/* Thema vor dem ersten Zeichnen setzen: gespeicherte Wahl, sonst Geräteeinstellung, sonst Dunkel. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
@@ -40,19 +41,19 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <body className="l-body">
         <div data-gate-content className={confirmed ? undefined : "l-gated"} inert={!confirmed}>
           <a className="l-skip" href="#inhalt">
-            Zum Inhalt
+            {t("skipToContent")}
           </a>
-          <Header site={site} mark={mark} />
+          <Header site={site} mark={mark} locale={locale} t={t} path={path} />
           <main id="inhalt" tabIndex={-1} className="l-main">
             {children}
           </main>
-          <Footer site={site} mark={mark} />
-          <CallBar site={site} />
+          <Footer site={site} mark={mark} locale={locale} t={t} />
+          <CallBar site={site} t={t} />
         </div>
-        {confirmed ? null : <AgeGate site={site} />}
+        {confirmed ? null : <AgeGate site={site} t={t} />}
         <Reveal />
         {/* Nur für angemeldete Bearbeitende: Besucher erhalten keinen Editor-Code. */}
-        {editor ? <EditorMount cms={cms} user={editor} tools={[{ id: "wochenplan", label: "Wochenplan", panel: <WeekPlan /> }]} /> : null}
+        {editor ? <EditorMount cms={cms} user={editor} locale={locale} tools={[{ id: "wochenplan", label: "Wochenplan", panel: <WeekPlan /> }]} /> : null}
       </body>
     </html>
   );

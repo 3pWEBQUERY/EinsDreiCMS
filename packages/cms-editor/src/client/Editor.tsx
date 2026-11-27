@@ -44,7 +44,7 @@ function selectorFor(key: string, attribute: string, value: string): string {
 }
 
 /** Der Live-Editor: Leiste, Bearbeiten an Ort und Stelle, Seitenleiste, automatisches Sichern. */
-export function Editor({ schema, permissions, canUpload, apiPath, adminPath, user, tools }: EditorProps) {
+export function Editor({ schema, permissions, canUpload, apiPath, adminPath, user, tools, locale }: EditorProps) {
   const router = useRouter();
   const pathname = usePathname();
   const refresh = useCallback(() => {
@@ -53,7 +53,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   // Ein Speicher für die ganze Sitzung: Nach `router.refresh()` kommen neue Props (gleiches Schema,
   // neues Objekt) – ein neuer Speicher würde ungesicherte Eingaben und den Speicherstand verwerfen.
   // (Der Router von Next.js bleibt über die Sitzung derselbe.)
-  const [store] = useState(() => new DocStore(apiPath, schema, () => { router.refresh(); }));
+  const [store] = useState(() => new DocStore(apiPath, schema, () => { router.refresh(); }, locale?.code));
   const docs = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   const [editing, setEditing] = useState(() => {
@@ -439,6 +439,12 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     <div className="ed-live-ui" data-editor={EDITOR_MARKER} data-ready={ready ? "true" : undefined}>
       <header className="ed-live-bar" aria-label="Live-Bearbeitung">
         <span className="ed-live-bar__title">Live-Bearbeitung</span>
+        {locale ? (
+          <span className="ed-live-bar__locale" title={`Sprache dieser Seite: ${locale.label} – Änderungen gelten für diese Sprache`}>
+            <span aria-hidden>{locale.code.toUpperCase()}</span>
+            <span className="ed-sr-only">{`Sprache: ${locale.label}`}</span>
+          </span>
+        ) : null}
         <p className={`ed-live-bar__status ed-live-bar__status--${worst ?? "saved"}`} role="status" aria-live="polite">
           {statusText}
         </p>

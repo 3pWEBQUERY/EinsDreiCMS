@@ -23,6 +23,11 @@ export interface ContentChange {
 /** Für `createCms`: Benachrichtigung, Weiterleitungen und Fehlermeldung zusammen. */
 export type { ChangeContext };
 
+/** Schlüssel des Änderungsstands: `collection:<slug>`, `global:<slug>` oder `media`. */
+export function changeKey(change: Pick<ContentChange, "kind" | "slug">): string {
+  return change.kind === "media" ? "media" : `${change.kind}:${change.slug}`;
+}
+
 export type ChangeListener = (change: ContentChange) => void | Promise<void>;
 
 type AnyCollection = CollectionApi<never>;

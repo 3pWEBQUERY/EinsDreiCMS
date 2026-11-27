@@ -15,4 +15,6 @@ export interface EditorProps {
   adminPath: string;
   user: { name: string; email: string };
   tools: EditorTool[];
+  /** Sprache der Seite, die bearbeitet wird (Inhalte werden in dieser Sprache gespeichert). */
+  locale?: { code: string; label: string } | undefined;
 }

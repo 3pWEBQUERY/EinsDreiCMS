@@ -7,7 +7,14 @@ import { useEffect, useState } from "react";
  * Knöpfe «vorheriges/nächstes Bild» für die Galerie zum Wischen. Die Galerie selbst ist eine
  * scrollbare Liste (Wischen, Trackpad, Pfeiltasten); ohne JavaScript bleibt sie bedienbar.
  */
-export function GalleryControls({ trackId, count }: { trackId: string; count: number }) {
+interface Labels {
+  previous: string;
+  next: string;
+  /** Mit Platzhaltern {index} und {count}. */
+  position: string;
+}
+
+export function GalleryControls({ trackId, count, labels }: { trackId: string; count: number; labels: Labels }) {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
@@ -37,11 +44,11 @@ export function GalleryControls({ trackId, count }: { trackId: string; count: nu
   }
   return (
     <div className="l-gallery-controls">
-      <button type="button" className="l-icon-button" aria-controls={trackId} aria-label="Vorheriges Bild" disabled={index === 0} onClick={() => { go(index - 1); }}>
+      <button type="button" className="l-icon-button" aria-controls={trackId} aria-label={labels.previous} disabled={index === 0} onClick={() => { go(index - 1); }}>
         <ChevronLeft className="l-icon" aria-hidden />
       </button>
-      <span className="l-gallery-controls__count" aria-live="polite">{`Bild ${String(index + 1)} von ${String(count)}`}</span>
-      <button type="button" className="l-icon-button" aria-controls={trackId} aria-label="Nächstes Bild" disabled={index === count - 1} onClick={() => { go(index + 1); }}>
+      <span className="l-gallery-controls__count" aria-live="polite">{labels.position.replace("{index}", String(index + 1)).replace("{count}", String(count))}</span>
+      <button type="button" className="l-icon-button" aria-controls={trackId} aria-label={labels.next} disabled={index === count - 1} onClick={() => { go(index + 1); }}>
         <ChevronRight className="l-icon" aria-hidden />
       </button>
     </div>

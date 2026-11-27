@@ -1,6 +1,6 @@
 /**
  * Systemtabellen des Kerns: Benutzer, Sitzungen, Einmal-Token, App-Token,
- * Wiederherstellungscodes, Anmeldeprotokoll, Anfragebegrenzung.
+ * Wiederherstellungscodes, Anmeldeprotokoll, Anfragebegrenzung, Änderungsstände.
  * Sie entstehen über dieselben Migrationen wie die Inhaltstypen.
  */
 import { quoteIdent, quoteLiteral } from "./naming.js";
@@ -17,6 +17,8 @@ export const LOGIN_EVENTS_TABLE = "einsdrei_login_events";
 export const RATE_LIMITS_TABLE = "einsdrei_rate_limits";
 export const MEDIA_FOLDERS_TABLE = "einsdrei_media_folders";
 export const MEDIA_TABLE = "einsdrei_media";
+/** Änderungszähler pro Inhaltstyp, Einzeleintrag und Mediathek (für Zwischenspeicher, prozessübergreifend). */
+export const CHANGES_TABLE = "einsdrei_changes";
 
 export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   USERS_TABLE,
@@ -28,6 +30,7 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   RATE_LIMITS_TABLE,
   MEDIA_FOLDERS_TABLE,
   MEDIA_TABLE,
+  CHANGES_TABLE,
 ]);
 
 /** Arten von Einmal-Token (Einladung, Passwort zurücksetzen, zweiter Anmeldeschritt). */
@@ -167,7 +170,16 @@ export function buildSystemTables(roles: readonly string[]): TableModel[] {
   media.check("focal_x", `${quoteIdent("focal_x")} BETWEEN 0 AND 1`);
   media.check("focal_y", `${quoteIdent("focal_y")} BETWEEN 0 AND 1`);
 
-  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media].map(
+  const changes = new TableBuilder(CHANGES_TABLE, ["key"]);
+  for (const column of [
+    { name: "key", type: "text", notNull: true },
+    { name: "version", type: "integer", notNull: true, default: "0" },
+    { name: "changed_at", type: "timestamptz", notNull: true, default: "now()" },
+  ] satisfies ColumnModel[]) {
+    changes.column(column, `${CHANGES_TABLE}.${column.name}`);
+  }
+
+  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media, changes].map(
     (builder) => builder.model,
   );
 }

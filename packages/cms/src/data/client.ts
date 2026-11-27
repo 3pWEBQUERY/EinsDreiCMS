@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { AuthUser } from "../auth/access.js";
@@ -9,7 +10,9 @@ import type { Mailer } from "../mail/mailer.js";
 import { MediaService, type MediaApi } from "../media/service.js";
 import type { MediaStorage, StoredFile } from "../media/storage.js";
 import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
-import { watchCollection, watchGlobal, watchMedia, type ChangeContext, type ChangeListener } from "./changes.js";
+import { quoteIdent } from "../model/naming.js";
+import { CHANGES_TABLE } from "../model/system.js";
+import { changeKey, watchCollection, watchGlobal, watchMedia, type ChangeContext, type ChangeListener } from "./changes.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
 import { createTables, type Database } from "./executor.js";
@@ -42,6 +45,12 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   permissions(user: AuthUser | null): Record<string, EntityPermissions>;
   /** Rechte in der Mediathek. */
   mediaPermissions(user: AuthUser | null): MediaPermissions;
+  /**
+   * Änderungsstand pro Inhaltstyp (`collection:pages`), Einzeleintrag (`global:company`) und Mediathek (`media`).
+   * Steigt bei jeder Änderung, die Besucher sehen – aus jedem Prozess (Website, Skripte, weitere Instanzen).
+   * Als Teil des Schlüssels im Zwischenspeicher verwendet, ist ein Ergebnis veraltet, sobald sich ein Stand ändert.
+   */
+  contentVersions(): Promise<Record<string, number>>;
   /** Höchstgrösse einer hochgeladenen Datei in Bytes. */
   readonly mediaUploadLimit: number;
   /** Mediendatei für die Auslieferung; `null`, wenn es sie nicht gibt. */
@@ -111,6 +120,8 @@ export interface CreateCmsOptions {
   onChangeError?: (error: unknown) => void;
 }
 
+const CHANGES = sql.raw(quoteIdent(CHANGES_TABLE));
+
 export function createCms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]>(
   config: CmsConfig<C, G>,
   options: CreateCmsOptions,
@@ -157,6 +168,12 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     system: () => (systemRaw ??= raw(SYSTEM_ACTOR)) as never,
     notify: async (change) => {
       try {
+        if (change.visible) {
+          await db.execute(sql`
+            INSERT INTO ${CHANGES} ("key", "version", "changed_at") VALUES (${changeKey(change)}, 1, now())
+            ON CONFLICT ("key") DO UPDATE SET "version" = ${CHANGES}."version" + 1, "changed_at" = now()
+          `);
+        }
         await options.onChange?.(change);
       } catch (error) {
         report(error);
@@ -226,6 +243,10 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
       };
     },
     readMediaFile: (key) => media.getFile(key),
+    async contentVersions() {
+      const result = await db.execute<{ key: string; version: number }>(sql`SELECT "key", "version" FROM ${CHANGES}`);
+      return Object.fromEntries(result.rows.map((row) => [row.key, row.version]));
+    },
     mediaUploadLimit: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
     auth,
     db,

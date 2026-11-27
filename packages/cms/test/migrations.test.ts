@@ -247,6 +247,7 @@ describe("Migrationen", () => {
       "einsdrei_rate_limits",
       "einsdrei_media_folders",
       "einsdrei_media",
+      "einsdrei_changes",
       "faqs",
       "faqs_versions",
     ]);

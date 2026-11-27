@@ -1,12 +1,33 @@
 /**
- * Inhaltsmodell von lollis.ch (einsprachig Deutsch).
+ * Inhaltsmodell von lollis.ch: Deutsch (Standard, Adressen ohne Präfix), Englisch, Französisch, Italienisch.
+ * Übersetzbar sind Texte, Blöcke, Navigation und Altershinweis; Namen, Adressen, Preise, Daten und Bilder
+ * gelten für alle Sprachen. Fehlt eine Übersetzung, erscheint der deutsche Text.
  * Seiten bestehen aus Blöcken (blocks/definitions.ts); Profile, Preise, FAQ,
  * Kundenstimmen und Stellen sind eigene Inhaltstypen, die Blöcke darstellen.
  */
 import { defineCollection, defineConfig, defineGlobal, field } from "@einsdrei/cms";
 import { pageBlocks } from "./blocks/definitions";
 
+/** Sprachen der öffentlichen Seite. Deutsch steht ohne Präfix (/preise), die anderen mit (/fr/preise). */
+export const LOCALES = [
+  { code: "de", label: "Deutsch" },
+  { code: "en", label: "English" },
+  { code: "fr", label: "Français" },
+  { code: "it", label: "Italiano" },
+] as const;
+export type Locale = (typeof LOCALES)[number]["code"];
+export const DEFAULT_LOCALE: Locale = "de";
+
+/** Pfad mit Sprachpräfix: `localePath("fr", "/preise")` → `/fr/preise`, `localePath("fr", "/")` → `/fr`. */
+export function localePath(locale: string | undefined, path: string): string {
+  if (!locale || locale === DEFAULT_LOCALE) {
+    return path;
+  }
+  return path === "/" ? `/${locale}` : `/${locale}${path}`;
+}
+
 const seo = field.group({
+  localized: true,
   label: "Suchmaschinen und Link-Vorschau",
   fields: {
     title: field.text({ label: "Titel (leer = Seitentitel)", maxLength: 70 }),
@@ -19,13 +40,14 @@ const pages = defineCollection({
   slug: "pages",
   labels: { singular: "Seite", plural: "Seiten" },
   fields: {
-    title: field.text({ label: "Titel", required: true, maxLength: 120 }),
+    title: field.text({ localized: true, label: "Titel", required: true, maxLength: 120 }),
     slug: field.text({ label: "Adresse", required: true, unique: true, maxLength: 120 }),
-    intro: field.text({ label: "Einleitung", maxLength: 400 }),
-    content: field.blocks({ label: "Inhalt", blocks: pageBlocks }),
+    intro: field.text({ localized: true, label: "Einleitung", maxLength: 400 }),
+    content: field.blocks({ localized: true, label: "Inhalt", blocks: pageBlocks }),
     seo,
   },
   admin: { titleField: "title", columns: ["slug"] },
+  url: (doc, { locale }) => (typeof doc.slug === "string" ? localePath(locale, doc.slug === "start" ? "/" : `/${doc.slug}`) : null),
 });
 
 const yesNo = (label: string) =>
@@ -43,11 +65,11 @@ const profiles = defineCollection({
   fields: {
     name: field.text({ label: "Name", required: true, maxLength: 60 }),
     slug: field.text({ label: "Adresse", required: true, unique: true, maxLength: 80 }),
-    tagline: field.text({ label: "Kurzbeschreibung", maxLength: 160 }),
+    tagline: field.text({ localized: true, label: "Kurzbeschreibung", maxLength: 160 }),
     // Fotos von Personen verschwinden mit dem endgültig gelöschten Profil – auch aus Versionen und dem Speicher.
     portrait: field.image({ label: "Hauptbild (Hochformat 3:4)", required: true, deleteWithEntry: true }),
     gallery: field.list({ label: "Galerie", fields: { image: field.image({ label: "Bild", required: true, deleteWithEntry: true }) } }),
-    description: field.richText({ label: "Text" }),
+    description: field.richText({ localized: true, label: "Text" }),
     presence: field.group({
       label: "Anwesenheit",
       fields: {
@@ -64,15 +86,16 @@ const profiles = defineCollection({
         dressSize: field.text({ label: "Konfektion", maxLength: 20 }),
         bust: field.text({ label: "Oberweite", maxLength: 20 }),
         shoeSize: field.text({ label: "Schuhgrösse", maxLength: 10 }),
-        origin: field.text({ label: "Herkunft", maxLength: 60 }),
-        languages: field.text({ label: "Sprachen", maxLength: 160 }),
+        origin: field.text({ localized: true, label: "Herkunft", maxLength: 60 }),
+        languages: field.text({ localized: true, label: "Sprachen", maxLength: 160 }),
         tattoo: yesNo("Tattoo"),
         piercing: yesNo("Piercing"),
         smoker: yesNo("Raucherin"),
       },
     }),
-    services: field.list({ label: "Service (inklusive)", fields: { name: field.text({ label: "Leistung", required: true, maxLength: 80 }) } }),
+    services: field.list({ localized: true, label: "Service (inklusive)", fields: { name: field.text({ label: "Leistung", required: true, maxLength: 80 }) } }),
     extras: field.list({
+      localized: true,
       label: "Spezialservice (gegen Aufpreis)",
       fields: {
         name: field.text({ label: "Leistung", required: true, maxLength: 80 }),
@@ -81,13 +104,14 @@ const profiles = defineCollection({
     }),
   },
   admin: { titleField: "name", columns: ["slug"] },
+  url: (doc, { locale }) => (typeof doc.slug === "string" ? localePath(locale, `/girls/${doc.slug}`) : null),
 });
 
 const services = defineCollection({
   slug: "services",
   labels: { singular: "Leistung/Preis", plural: "Leistungen & Preise" },
   fields: {
-    name: field.text({ label: "Bezeichnung", required: true, maxLength: 80 }),
+    name: field.text({ localized: true, label: "Bezeichnung", required: true, maxLength: 80 }),
     category: field.select({
       label: "Bereich",
       required: true,
@@ -100,7 +124,7 @@ const services = defineCollection({
       ],
     }),
     price: field.number({ label: "Preis (CHF)", integer: true, min: 0 }),
-    note: field.text({ label: "Hinweis", maxLength: 200 }),
+    note: field.text({ localized: true, label: "Hinweis", maxLength: 200 }),
     order: field.number({ label: "Reihenfolge", integer: true, index: true }),
   },
   admin: { titleField: "name", columns: ["category", "price", "order"] },
@@ -110,8 +134,8 @@ const faqs = defineCollection({
   slug: "faqs",
   labels: { singular: "Frage", plural: "FAQ" },
   fields: {
-    question: field.text({ label: "Frage", required: true, maxLength: 200 }),
-    answer: field.richText({ label: "Antwort", required: true }),
+    question: field.text({ localized: true, label: "Frage", required: true, maxLength: 200 }),
+    answer: field.richText({ localized: true, label: "Antwort", required: true }),
     order: field.number({ label: "Reihenfolge", integer: true, index: true }),
   },
   admin: { titleField: "question", columns: ["order"] },
@@ -132,8 +156,8 @@ const jobs = defineCollection({
   slug: "jobs",
   labels: { singular: "Stellenangebot", plural: "Stellenangebote" },
   fields: {
-    title: field.text({ label: "Titel", required: true, maxLength: 120 }),
-    body: field.richText({ label: "Beschreibung", required: true }),
+    title: field.text({ localized: true, label: "Titel", required: true, maxLength: 120 }),
+    body: field.richText({ localized: true, label: "Beschreibung", required: true }),
     order: field.number({ label: "Reihenfolge", integer: true, index: true }),
   },
   admin: { titleField: "title", columns: ["order"] },
@@ -159,11 +183,12 @@ const company = defineGlobal({
     street: field.text({ label: "Strasse", required: true, maxLength: 120 }),
     postalCode: field.text({ label: "PLZ", required: true, maxLength: 10 }),
     city: field.text({ label: "Ort", required: true, maxLength: 80 }),
-    country: field.text({ label: "Land", maxLength: 60 }),
+    country: field.text({ localized: true, label: "Land", maxLength: 60 }),
     phone: field.text({ label: "Telefon (international, z. B. +41 76 211 11 88)", required: true, maxLength: 30 }),
-    phoneNote: field.text({ label: "Hinweis zum Anruf", maxLength: 120 }),
+    phoneNote: field.text({ localized: true, label: "Hinweis zum Anruf", maxLength: 120 }),
     email: field.text({ label: "E-Mail", maxLength: 120 }),
     openingHours: field.list({
+      localized: true,
       label: "Öffnungszeiten",
       fields: {
         days: field.text({ label: "Tage (z. B. Mo–Do)", required: true, maxLength: 40 }),
@@ -184,9 +209,10 @@ const promotions = defineGlobal({
       label: "Happy Hour",
       fields: {
         active: field.checkbox({ label: "Happy Hour anzeigen" }),
-        title: field.text({ label: "Titel", maxLength: 60 }),
-        hours: field.text({ label: "Zeit (z. B. 10–14 Uhr)", maxLength: 40 }),
+        title: field.text({ localized: true, label: "Titel", maxLength: 60 }),
+        hours: field.text({ localized: true, label: "Zeit (z. B. 10–14 Uhr)", maxLength: 40 }),
         offers: field.list({
+          localized: true,
           label: "Angebote",
           fields: {
             duration: field.text({ label: "Dauer (z. B. 30 Minuten)", required: true, maxLength: 40 }),
@@ -195,8 +221,8 @@ const promotions = defineGlobal({
         }),
       },
     }),
-    notice: field.text({ label: "Hinweis in der Kopfleiste (z. B. TWINT)", maxLength: 160 }),
-    priceNotes: field.list({ label: "Hinweise zu den Preisen", fields: { text: field.text({ label: "Hinweis", required: true, maxLength: 240 }) } }),
+    notice: field.text({ localized: true, label: "Hinweis in der Kopfleiste (z. B. TWINT)", maxLength: 160 }),
+    priceNotes: field.list({ localized: true, label: "Hinweise zu den Preisen", fields: { text: field.text({ label: "Hinweis", required: true, maxLength: 240 }) } }),
   },
 });
 
@@ -205,10 +231,12 @@ const navigation = defineGlobal({
   label: "Navigation",
   fields: {
     main: field.list({
+      localized: true,
       label: "Hauptnavigation",
       fields: { label: field.text({ label: "Beschriftung", required: true, maxLength: 40 }), href: field.text({ label: "Ziel", required: true, maxLength: 200 }) },
     }),
     footer: field.list({
+      localized: true,
       label: "Fusszeile",
       fields: { label: field.text({ label: "Beschriftung", required: true, maxLength: 40 }), href: field.text({ label: "Ziel", required: true, maxLength: 200 }) },
     }),
@@ -219,10 +247,10 @@ const ageGate = defineGlobal({
   slug: "age-gate",
   label: "Altershinweis",
   fields: {
-    title: field.text({ label: "Titel", required: true, maxLength: 80 }),
-    text: field.text({ label: "Text", required: true, maxLength: 600 }),
-    confirmLabel: field.text({ label: "Beschriftung «Eintreten»", required: true, maxLength: 40 }),
-    leaveLabel: field.text({ label: "Beschriftung «Verlassen»", required: true, maxLength: 40 }),
+    title: field.text({ localized: true, label: "Titel", required: true, maxLength: 80 }),
+    text: field.text({ localized: true, label: "Text", required: true, maxLength: 600 }),
+    confirmLabel: field.text({ localized: true, label: "Beschriftung «Eintreten»", required: true, maxLength: 40 }),
+    leaveLabel: field.text({ localized: true, label: "Beschriftung «Verlassen»", required: true, maxLength: 40 }),
     leaveUrl: field.text({ label: "Ziel von «Verlassen»", required: true, maxLength: 300 }),
     days: field.number({ label: "Bestätigung gilt (Tage)", required: true, integer: true, min: 1, max: 365, defaultValue: 30 }),
   },
@@ -231,4 +259,7 @@ const ageGate = defineGlobal({
 export default defineConfig({
   collections: [pages, profiles, services, faqs, testimonials, jobs, redirects],
   globals: [company, promotions, navigation, ageGate],
+  localization: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE },
+  // Ändert sich die Adresse einer Seite oder eines Profils, entsteht hier automatisch eine Weiterleitung.
+  redirects: { collection: "redirects" },
 });

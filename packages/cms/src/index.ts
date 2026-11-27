@@ -97,7 +97,7 @@ export {
   type GlobalsApi,
   type ScopedCms,
 } from "./data/client.js";
-export type { ChangeListener, ContentChange } from "./data/changes.js";
+export { changeKey, type ChangeListener, type ContentChange } from "./data/changes.js";
 export type {
   CollectionApi,
   CountOptions,

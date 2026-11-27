@@ -727,6 +727,37 @@
       ]
     },
     {
+      "name": "einsdrei_changes",
+      "columns": [
+        {
+          "name": "key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "notNull": true,
+          "default": "0"
+        },
+        {
+          "name": "changed_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_changes_pkey",
+        "columns": [
+          "key"
+        ]
+      },
+      "foreignKeys": [],
+      "indexes": [],
+      "checks": []
+    },
+    {
       "name": "pages",
       "columns": [
         {
@@ -741,38 +772,8 @@
           "default": "'draft'"
         },
         {
-          "name": "title",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "slug",
           "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "intro",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "content",
-          "type": "jsonb",
-          "notNull": false
-        },
-        {
-          "name": "seo_title",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "seo_description",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "seo_image_id",
-          "type": "uuid",
           "notNull": false
         },
         {
@@ -826,17 +827,6 @@
       },
       "foreignKeys": [
         {
-          "name": "pages_seo_image_id_fkey",
-          "columns": [
-            "seo_image_id"
-          ],
-          "refTable": "einsdrei_media",
-          "refColumns": [
-            "id"
-          ],
-          "onDelete": "set null"
-        },
-        {
           "name": "pages_author_id_fkey",
           "columns": [
             "author_id"
@@ -868,13 +858,6 @@
           "unique": true
         },
         {
-          "name": "pages_seo_image_id_idx",
-          "columns": [
-            "seo_image_id"
-          ],
-          "unique": false
-        },
-        {
           "name": "pages_deleted_at_idx",
           "columns": [
             "deleted_at"
@@ -888,6 +871,105 @@
           "expression": "\"status\" IN ('draft', 'published')"
         }
       ]
+    },
+    {
+      "name": "pages_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "intro",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "content",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "seo_title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "seo_description",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "seo_image_id",
+          "type": "uuid",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "pages_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "pages_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "pages",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "pages_locales_seo_image_id_fkey",
+          "columns": [
+            "seo_image_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pages_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        },
+        {
+          "name": "pages_locales_locale_seo_image_id_idx",
+          "columns": [
+            "locale",
+            "seo_image_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
     },
     {
       "name": "pages_versions",
@@ -991,18 +1073,8 @@
           "notNull": false
         },
         {
-          "name": "tagline",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "portrait_id",
           "type": "uuid",
-          "notNull": false
-        },
-        {
-          "name": "description",
-          "type": "jsonb",
           "notNull": false
         },
         {
@@ -1043,16 +1115,6 @@
         },
         {
           "name": "details_shoe_size",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "details_origin",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "details_languages",
           "type": "text",
           "notNull": false
         },
@@ -1212,6 +1274,76 @@
       ]
     },
     {
+      "name": "profiles_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "tagline",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "description",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "details_origin",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "details_languages",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "profiles_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "profiles_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "profiles",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "profiles_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
       "name": "profiles_gallery",
       "columns": [
         {
@@ -1298,6 +1430,11 @@
           "notNull": true
         },
         {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
           "name": "position",
           "type": "integer",
           "notNull": true
@@ -1329,9 +1466,10 @@
       ],
       "indexes": [
         {
-          "name": "profiles_services_parent_id_position_idx",
+          "name": "profiles_services_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -1350,6 +1488,11 @@
         {
           "name": "parent_id",
           "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
           "notNull": true
         },
         {
@@ -1389,9 +1532,10 @@
       ],
       "indexes": [
         {
-          "name": "profiles_extras_parent_id_position_idx",
+          "name": "profiles_extras_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -1491,11 +1635,6 @@
           "default": "'draft'"
         },
         {
-          "name": "name",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "category",
           "type": "text",
           "notNull": false
@@ -1503,11 +1642,6 @@
         {
           "name": "price",
           "type": "integer",
-          "notNull": false
-        },
-        {
-          "name": "note",
-          "type": "text",
           "notNull": false
         },
         {
@@ -1623,6 +1757,66 @@
       ]
     },
     {
+      "name": "services_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "services_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "services_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "services",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "services_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
       "name": "services_versions",
       "columns": [
         {
@@ -1712,16 +1906,6 @@
           "type": "text",
           "notNull": true,
           "default": "'draft'"
-        },
-        {
-          "name": "question",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "answer",
-          "type": "jsonb",
-          "notNull": false
         },
         {
           "name": "order",
@@ -1823,6 +2007,66 @@
           "expression": "\"status\" IN ('draft', 'published')"
         }
       ]
+    },
+    {
+      "name": "faqs_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "question",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "answer",
+          "type": "jsonb",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "faqs_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "faqs_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "faqs",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "faqs_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
     },
     {
       "name": "faqs_versions",
@@ -2118,16 +2362,6 @@
           "default": "'draft'"
         },
         {
-          "name": "title",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "body",
-          "type": "jsonb",
-          "notNull": false
-        },
-        {
           "name": "order",
           "type": "integer",
           "notNull": false
@@ -2227,6 +2461,66 @@
           "expression": "\"status\" IN ('draft', 'published')"
         }
       ]
+    },
+    {
+      "name": "jobs_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "body",
+          "type": "jsonb",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "jobs_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "jobs_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "jobs",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "jobs_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
     },
     {
       "name": "jobs_versions",
@@ -2549,17 +2843,7 @@
           "notNull": false
         },
         {
-          "name": "country",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "phone",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "phone_note",
           "type": "text",
           "notNull": false
         },
@@ -2685,6 +2969,66 @@
       ]
     },
     {
+      "name": "company_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "country",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "phone_note",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "company_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "company_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "company",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "company_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
       "name": "company_opening_hours",
       "columns": [
         {
@@ -2695,6 +3039,11 @@
         {
           "name": "parent_id",
           "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
           "notNull": true
         },
         {
@@ -2739,9 +3088,10 @@
       ],
       "indexes": [
         {
-          "name": "company_opening_hours_parent_id_position_idx",
+          "name": "company_opening_hours_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -2853,21 +3203,6 @@
           "default": "false"
         },
         {
-          "name": "happy_hour_title",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "happy_hour_hours",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "notice",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "author_id",
           "type": "uuid",
           "notNull": false
@@ -2956,6 +3291,71 @@
       ]
     },
     {
+      "name": "promotions_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "happy_hour_title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "happy_hour_hours",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "notice",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "promotions_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "promotions_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "promotions",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "promotions_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
       "name": "promotions_happy_hour_offers",
       "columns": [
         {
@@ -2966,6 +3366,11 @@
         {
           "name": "parent_id",
           "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
           "notNull": true
         },
         {
@@ -3005,9 +3410,10 @@
       ],
       "indexes": [
         {
-          "name": "promotions_happy_hour_offers_parent_id_position_idx",
+          "name": "promotions_happy_hour_offers_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -3026,6 +3432,11 @@
         {
           "name": "parent_id",
           "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
           "notNull": true
         },
         {
@@ -3060,9 +3471,10 @@
       ],
       "indexes": [
         {
-          "name": "promotions_price_notes_parent_id_position_idx",
+          "name": "promotions_price_notes_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -3269,6 +3681,11 @@
           "notNull": true
         },
         {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
           "name": "position",
           "type": "integer",
           "notNull": true
@@ -3305,9 +3722,10 @@
       ],
       "indexes": [
         {
-          "name": "navigation_main_parent_id_position_idx",
+          "name": "navigation_main_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -3326,6 +3744,11 @@
         {
           "name": "parent_id",
           "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
           "notNull": true
         },
         {
@@ -3365,9 +3788,10 @@
       ],
       "indexes": [
         {
-          "name": "navigation_footer_parent_id_position_idx",
+          "name": "navigation_footer_parent_id_locale_position_idx",
           "columns": [
             "parent_id",
+            "locale",
             "position"
           ],
           "unique": false
@@ -3473,26 +3897,6 @@
           "default": "true"
         },
         {
-          "name": "title",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "text",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "confirm_label",
-          "type": "text",
-          "notNull": false
-        },
-        {
-          "name": "leave_label",
-          "type": "text",
-          "notNull": false
-        },
-        {
           "name": "leave_url",
           "type": "text",
           "notNull": false
@@ -3589,6 +3993,76 @@
           "expression": "\"singleton\""
         }
       ]
+    },
+    {
+      "name": "age_gate_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "confirm_label",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "leave_label",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "age_gate_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "age_gate_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "age_gate",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "age_gate_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
     },
     {
       "name": "age_gate_versions",

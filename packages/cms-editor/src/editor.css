@@ -53,6 +53,15 @@ html.ed-live body {
   white-space: nowrap;
 }
 
+.ed-live-bar__locale {
+  padding: 0 var(--ed-space-2);
+  border: var(--ed-border-width, 1px) solid var(--ed-color-line-field);
+  border-radius: var(--ed-radius-pill);
+  color: var(--ed-color-text);
+  font-size: var(--ed-font-size-xs);
+  font-weight: 600;
+}
+
 .ed-live-bar__status {
   overflow: hidden;
   margin: 0;

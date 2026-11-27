@@ -1,13 +1,15 @@
 import type { Marker } from "@einsdrei/cms-editor";
+import { localePath, type Locale } from "../../einsdrei.config";
 import { telHref, type Site } from "./data";
+import { localizeHref, type Translate } from "./i18n";
 
-export function OpeningHours({ hours }: { hours: Site["company"]["openingHours"] }) {
+export function OpeningHours({ hours, suffix }: { hours: Site["company"]["openingHours"]; suffix: string }) {
   return (
     <dl className="l-hours">
       {hours.map((row) => (
         <div className="l-hours__row" key={row.id}>
           <dt>{row.days}</dt>
-          <dd>{`${row.from ?? ""} – ${row.until ?? ""} Uhr`}</dd>
+          <dd>{`${row.from ?? ""} – ${row.until ?? ""}${suffix ? ` ${suffix}` : ""}`}</dd>
         </div>
       ))}
     </dl>
@@ -32,26 +34,26 @@ export function Address({ company }: { company: Site["company"] }) {
   );
 }
 
-export function Footer({ site, mark }: { site: Site; mark: Marker }) {
+export function Footer({ site, mark, locale, t }: { site: Site; mark: Marker; locale: Locale; t: Translate }) {
   const { company, navigation } = site;
   return (
     <footer className="l-footer">
       <div className="l-footer__inner" {...mark.entry({ global: "company" }, { label: "Firmendaten" })}>
         <div className="l-footer__brand">
-          <a className="l-logo" href="/">
+          <a className="l-logo" href={localePath(locale, "/")}>
             {company.name ?? "Lollis"}
           </a>
           <Address company={company} />
         </div>
         <section aria-labelledby="l-footer-hours">
           <h2 className="l-label" id="l-footer-hours">
-            Öffnungszeiten
+            {t("openingHours")}
           </h2>
-          <OpeningHours hours={company.openingHours} />
+          <OpeningHours hours={company.openingHours} suffix={t("hoursSuffix")} />
         </section>
         <section aria-labelledby="l-footer-contact">
           <h2 className="l-label" id="l-footer-contact">
-            Kontakt
+            {t("contact")}
           </h2>
           <ul className="l-footer__list">
             {company.phone ? (
@@ -67,11 +69,11 @@ export function Footer({ site, mark }: { site: Site; mark: Marker }) {
             ) : null}
           </ul>
         </section>
-        <nav aria-label="Weitere Seiten">
+        <nav aria-label={t("moreNav")}>
           <ul className="l-footer__list">
             {navigation.footer.map((item) => (
               <li key={item.id}>
-                <a href={item.href ?? "/"}>{item.label}</a>
+                <a href={localizeHref(item.href ?? "/", locale)}>{item.label}</a>
               </li>
             ))}
           </ul>

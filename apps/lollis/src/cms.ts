@@ -57,6 +57,10 @@ function create() {
     onDatabaseError: (error) => {
       process.stderr.write(`[Datenbank] ${error.message}\n`);
     },
+    // Der Eintrag ist gespeichert; Weiterleitung oder Änderungsstand liessen sich nicht schreiben.
+    onChangeError: (error) => {
+      process.stderr.write(`[Nach dem Speichern] ${error instanceof Error ? error.message : String(error)}\n`);
+    },
   });
 }
 

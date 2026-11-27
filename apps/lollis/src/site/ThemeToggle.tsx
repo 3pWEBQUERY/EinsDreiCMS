@@ -18,7 +18,7 @@ function subscribe(callback: () => void): () => void {
 }
 
 /** Umschalter Hell/Dunkel. Die Wahl bleibt im localStorage gespeichert. */
-export function ThemeToggle() {
+export function ThemeToggle({ labels }: { labels: { light: string; dark: string; lightShort: string; darkShort: string } }) {
   // Auf dem Server ist das Thema unbekannt: dort rendert der Knopf neutral («dark»), im Browser stimmt er sofort.
   const theme = useSyncExternalStore(subscribe, currentTheme, (): Theme => "dark");
   const next: Theme = theme === "dark" ? "light" : "dark";
@@ -26,8 +26,8 @@ export function ThemeToggle() {
     <button
       type="button"
       className="l-icon-button"
-      aria-label={next === "light" ? "Helles Design einschalten" : "Dunkles Design einschalten"}
-      title={next === "light" ? "Helles Design" : "Dunkles Design"}
+      aria-label={next === "light" ? labels.light : labels.dark}
+      title={next === "light" ? labels.lightShort : labels.darkShort}
       onClick={() => {
         document.documentElement.dataset.theme = next;
         try {

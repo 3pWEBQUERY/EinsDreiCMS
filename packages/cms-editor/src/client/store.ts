@@ -54,7 +54,14 @@ export class DocStore {
     private readonly apiPath: string,
     private readonly schema: Record<string, ClientEntitySchema>,
     private readonly onRefresh: () => void,
+    /** Sprache, die auf der Seite gezeigt und bearbeitet wird (ohne Mehrsprachigkeit `undefined`). */
+    private readonly locale?: string,
   ) {}
+
+  /** `locale` für Anfragen, falls die Seite eine Sprache hat. */
+  private get localeBody(): { locale?: string } {
+    return this.locale ? { locale: this.locale } : {};
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -107,7 +114,8 @@ export class DocStore {
       }
       let response: Response;
       try {
-        response = await fetch(`${this.endpoint(key)}?draft=true`, { credentials: "same-origin" });
+        const query = new URLSearchParams({ draft: "true", ...this.localeBody });
+        response = await fetch(`${this.endpoint(key)}?${query.toString()}`, { credentials: "same-origin" });
       } catch {
         return null;
       }
@@ -226,6 +234,7 @@ export class DocStore {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           data,
+          ...this.localeBody,
           // Inhaltstypen ohne Entwürfe speichern direkt (Recht «Veröffentlichen» nötig).
           ...(doc.schema.drafts ? { status: "draft" } : {}),
           ...(options.overwrite ? {} : { expectedUpdatedAt: doc.updatedAt }),
@@ -338,7 +347,7 @@ export class DocStore {
           method: "PATCH",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ data: {}, status: "published", expectedUpdatedAt: doc.updatedAt }),
+          body: JSON.stringify({ data: {}, status: "published", expectedUpdatedAt: doc.updatedAt, ...this.localeBody }),
         });
       } catch {
         return { ok: false, message: "Keine Verbindung. Bitte erneut versuchen." };

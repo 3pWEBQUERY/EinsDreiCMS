@@ -4,7 +4,7 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /** Menü auf schmalen Bildschirmen: öffnet die Navigation (Escape schliesst). */
-export function MenuToggle({ controls }: { controls: string }) {
+export function MenuToggle({ controls, labels }: { controls: string; labels: { open: string; close: string } }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const nav = document.getElementById(controls);
@@ -28,7 +28,7 @@ export function MenuToggle({ controls }: { controls: string }) {
       className="l-icon-button l-menu-toggle"
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={open ? "Menü schliessen" : "Menü öffnen"}
+      aria-label={open ? labels.close : labels.open}
       onClick={() => {
         setOpen(!open);
       }}

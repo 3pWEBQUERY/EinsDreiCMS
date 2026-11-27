@@ -253,6 +253,47 @@ a {
   margin-left: auto;
 }
 
+/* Sprachwahl: Kürzel DE · EN · FR · IT, die aktuelle Sprache hervorgehoben. */
+.l-langs__list {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.l-langs__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-height);
+  min-height: var(--control-height);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.l-langs__link:hover,
+.l-langs__link[aria-current="true"] {
+  color: var(--text);
+}
+
+.l-langs__link[aria-current="true"] {
+  box-shadow: inset 0 calc(-1 * var(--focus-width)) 0 var(--gold);
+}
+
+/* Seite noch nicht übersetzt: kurzer Hinweis über dem deutschen Inhalt. */
+.l-translation-note {
+  max-width: var(--measure);
+  margin: var(--space-6) auto 0;
+  padding: var(--space-3) var(--gutter);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
 .l-header__call {
   display: none;
 }
@@ -270,6 +311,10 @@ a {
 .l-nav[data-open] .l-nav__list {
   flex-direction: column;
   gap: var(--space-1);
+}
+
+.l-nav[data-open] .l-langs {
+  margin-top: var(--space-6);
 }
 
 .l-nav[data-open] .l-nav__link {
@@ -299,6 +344,17 @@ a {
     font-family: var(--font-text);
     font-size: var(--text-sm);
     color: var(--text-secondary);
+  }
+
+  .l-nav,
+  .l-nav[data-open] {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  .l-nav[data-open] .l-langs {
+    margin-top: 0;
   }
 
   .l-header__actions {
