@@ -1,4 +1,5 @@
-import { createCms, OutboxMailer } from "@einsdrei/cms";
+import path from "node:path";
+import { createCms, localMediaStorage, OutboxMailer } from "@einsdrei/cms";
 import { expect, type Page } from "@playwright/test";
 import config from "../einsdrei.config";
 import { E2E_ENV } from "./env";
@@ -17,6 +18,7 @@ export function testCms(mailer = new OutboxMailer()) {
       publicUrl: E2E_ENV.PUBLIC_URL,
       siteName: "lollis.ch",
       mailer,
+      media: { storage: localMediaStorage(path.resolve(import.meta.dirname, "..", E2E_ENV.MEDIA_DIR)) },
     }),
   };
 }

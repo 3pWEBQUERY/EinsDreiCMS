@@ -1,9 +1,10 @@
 "use client";
 
-import type { Field, Fields, RichTextDocument } from "@einsdrei/cms";
+import type { BlockConfig, Field, Fields, RichTextDocument } from "@einsdrei/cms";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import type { FieldIssue } from "./api.js";
+import { ImageInput } from "./ImageInput.js";
 import { RichTextEditor } from "./RichTextEditor.js";
 
 export type Data = Record<string, unknown>;
@@ -19,6 +20,10 @@ export interface FieldContext {
   relationOptions: Readonly<Record<string, readonly RelationOption[]>>;
   /** Ob Pflichtfelder erst beim Veröffentlichen gelten (Inhaltstypen mit Entwürfen). */
   drafts: boolean;
+  /** REST-Pfad, z. B. für die Mediathek. */
+  apiPath: string;
+  /** Darf Bilder hochladen. */
+  canUpload: boolean;
 }
 
 /** Stabile DOM-ID pro Feldpfad, damit die Fehlerzusammenfassung zum Feld springen kann. */
@@ -47,6 +52,10 @@ export function emptyValue(field: Field): unknown {
       return field.defaultValue ?? (field.hasMany ? [] : null);
     case "relationship":
       return field.hasMany ? [] : null;
+    case "blocks":
+      return [];
+    case "image":
+      return null;
     case "text":
     case "number":
       return field.defaultValue ?? null;
@@ -300,7 +309,163 @@ export function FieldEditor({ name, field, path, value, onChange, ctx }: Props) 
 
     case "list":
       return <ListEditor {...{ name, field, path, value, onChange, ctx, id, label, error, errorId }} />;
+
+    case "image":
+      return (
+        <ImageInput
+          id={id}
+          label={<FieldLabel id={id} label={label} field={field} ctx={ctx} as="legend" />}
+          value={value}
+          onChange={onChange}
+          readOnly={ctx.readOnly}
+          apiPath={ctx.apiPath}
+          canUpload={ctx.canUpload}
+          error={error}
+          errorId={errorId}
+        />
+      );
+
+    case "blocks":
+      return <BlocksEditor {...{ field, path, value, onChange, ctx, id, label, error, errorId }} />;
   }
+}
+
+export function blockLabel(block: BlockConfig): string {
+  return block.label ?? block.slug;
+}
+
+/** Blockbereich: Blöcke hinzufügen, ordnen, entfernen und bearbeiten. */
+function BlocksEditor({
+  field,
+  path,
+  value,
+  onChange,
+  ctx,
+  id,
+  label,
+  error,
+  errorId,
+}: {
+  field: Extract<Field, { type: "blocks" }>;
+  path: string;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  ctx: FieldContext;
+  id: string;
+  label: string;
+  error: string | undefined;
+  errorId: string;
+}) {
+  const items = Array.isArray(value) ? (value as Data[]) : [];
+  const [choice, setChoice] = useState(field.blocks[0]?.slug ?? "");
+  const addRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const full = field.maxBlocks !== undefined && items.length >= field.maxBlocks;
+  const bySlug = new Map(field.blocks.map((block) => [block.slug, block]));
+
+  const focusItem = (index: number) => {
+    requestAnimationFrame(() => {
+      listRef.current?.querySelectorAll<HTMLElement>(":scope > li")[index]?.querySelector<HTMLElement>("input, select, textarea, [contenteditable=true], button")?.focus();
+    });
+  };
+  const move = (from: number, to: number) => {
+    const next = [...items];
+    const [item] = next.splice(from, 1);
+    if (item) {
+      next.splice(to, 0, item);
+    }
+    onChange(next);
+    focusItem(to);
+  };
+
+  return (
+    <fieldset className="ed-fieldset ed-list ed-blocks" id={id} aria-describedby={error ? errorId : undefined}>
+      <FieldLabel id={id} label={label} field={field} ctx={ctx} as="legend" />
+      {items.length === 0 ? <p className="ed-hint">Noch keine Blöcke.</p> : null}
+      <ol className="ed-list__items" ref={listRef}>
+        {items.map((item, index) => {
+          const block = bySlug.get(String(item.type));
+          const itemLabel = `Block ${String(index + 1)}: ${block ? blockLabel(block) : String(item.type)}`;
+          return (
+            <li key={typeof item.id === "string" ? item.id : index} className="ed-list__item ed-block">
+              <div className="ed-list__head">
+                <span className="ed-list__title">{itemLabel}</span>
+                {ctx.readOnly ? null : (
+                  <span className="ed-list__actions">
+                    <IconButton label={`${itemLabel} nach oben`} disabled={index === 0} onClick={() => { move(index, index - 1); }}>
+                      <ArrowUp className="ed-icon" aria-hidden />
+                    </IconButton>
+                    <IconButton label={`${itemLabel} nach unten`} disabled={index === items.length - 1} onClick={() => { move(index, index + 1); }}>
+                      <ArrowDown className="ed-icon" aria-hidden />
+                    </IconButton>
+                    <IconButton
+                      label={`${itemLabel} entfernen`}
+                      onClick={() => {
+                        onChange(items.filter((_, position) => position !== index));
+                        requestAnimationFrame(() => addRef.current?.focus());
+                      }}
+                    >
+                      <Trash2 className="ed-icon" aria-hidden />
+                    </IconButton>
+                  </span>
+                )}
+              </div>
+              {block ? (
+                <FieldList
+                  fields={block.fields}
+                  data={item}
+                  pathPrefix={`${path}.${String(index)}.`}
+                  ctx={ctx}
+                  onChange={(next) => {
+                    onChange(items.map((current, position) => (position === index ? next : current)));
+                  }}
+                />
+              ) : (
+                <p className="ed-alert">Dieser Blocktyp ist nicht mehr definiert. Entferne den Block oder ergänze die Definition.</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {ctx.readOnly ? null : (
+        <div className="ed-blocks__add">
+          {field.blocks.length > 1 ? (
+            <div className="ed-field ed-field--narrow">
+              <label className="ed-label" htmlFor={`${id}-type`}>
+                Blocktyp
+              </label>
+              <select id={`${id}-type`} className="ed-input ed-select" value={choice} onChange={(event) => { setChoice(event.target.value); }}>
+                {field.blocks.map((block) => (
+                  <option key={block.slug} value={block.slug}>
+                    {blockLabel(block)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <button
+            ref={addRef}
+            type="button"
+            className="ed-button ed-button--ghost"
+            aria-disabled={full ? true : undefined}
+            onClick={() => {
+              const block = bySlug.get(choice);
+              if (full || !block) {
+                return;
+              }
+              onChange([...items, { id: crypto.randomUUID(), type: block.slug, version: block.version, ...emptyFields(block.fields) }]);
+              focusItem(items.length);
+            }}
+          >
+            <Plus className="ed-icon" aria-hidden />
+            {field.blocks.length === 1 && field.blocks[0] ? `${blockLabel(field.blocks[0])} hinzufügen` : "Block hinzufügen"}
+          </button>
+          {full ? <p className="ed-hint">{`Höchstens ${String(field.maxBlocks)} Blöcke.`}</p> : null}
+        </div>
+      )}
+      <Message id={errorId} text={error} />
+    </fieldset>
+  );
 }
 
 function NumberInput({

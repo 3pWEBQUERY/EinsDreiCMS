@@ -35,6 +35,7 @@
   --ed-color-on-primary: #0a0a0a;
   --ed-color-qr-background: #ffffff;
   --ed-color-backdrop: rgb(0 0 0 / 70%);
+  --ed-color-marker-ring: rgb(0 0 0 / 60%);
 
   /* Schrift */
   --ed-font-family: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -88,6 +89,13 @@
   --ed-qr-size: 200px;
   --ed-checkbox-size: 16px;
   --ed-underline-offset: 3px;
+  --ed-dialog-wide-width: 880px;
+  --ed-media-tile-min: 160px;
+  --ed-media-tile-min-picker: 128px;
+  --ed-thumb-size: 96px;
+  --ed-focal-max-height: 420px;
+  --ed-focal-marker-size: 20px;
+  --ed-textarea-min-height: 64px;
 
   /* Bewegung */
   --ed-duration: 150ms;

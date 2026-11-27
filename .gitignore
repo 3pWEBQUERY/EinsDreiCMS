@@ -6,3 +6,8 @@ dist/
 !.env.example
 coverage/
 .DS_Store
+.media/
+.media-e2e/
+.next/
+test-results/
+playwright-report/

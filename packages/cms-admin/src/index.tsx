@@ -20,6 +20,7 @@ import { CollectionList, type Query } from "./views/CollectionList.js";
 import { CollectionEntryPage, GlobalEntryPage } from "./views/EntryPage.js";
 import { Shell, type PanelSection } from "./views/Shell.js";
 import { InvitePage, LoginEventsPage, UserPage, UsersListPage } from "./views/UsersPages.js";
+import { folderFromQuery, MediaDetailPage, MediaListPage, mediaSections } from "./views/MediaPages.js";
 
 export type { AdminOptions } from "./context.js";
 
@@ -225,6 +226,19 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       );
     }
 
+    // Mediathek
+    if (section === "medien") {
+      if (!cms.mediaPermissions(user).read || rest.length > 1 || (rest[0] !== undefined && !UUID.test(rest[0]))) {
+        notFound();
+      }
+      const [mediaId] = rest;
+      return (
+        <Shell ctx={ctx} user={user} area="media" panelTitle="Medien" sections={await mediaSections(ctx, user, mediaId ? "" : folderFromQuery(query))}>
+          {mediaId ? <MediaDetailPage ctx={ctx} user={user} id={mediaId} query={query} /> : <MediaListPage ctx={ctx} user={user} query={query} />}
+        </Shell>
+      );
+    }
+
     // Benutzer (nur Administratoren)
     if (section === "benutzer") {
       if (user.role !== ADMIN_ROLE) {
@@ -271,6 +285,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       "passwort-zuruecksetzen": "Neues Passwort",
       benutzer: slug === "protokoll" ? "Anmeldeprotokoll" : slug === "einladen" ? "Person einladen" : "Benutzer",
       konto: "Mein Konto",
+      medien: slug ? "Bild bearbeiten" : "Mediathek",
     };
     let title = titles[section ?? ""] ?? "Verwaltung";
     if (section === "inhalte" || section === undefined) {

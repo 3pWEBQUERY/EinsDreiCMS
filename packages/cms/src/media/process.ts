@@ -66,7 +66,7 @@ export async function processImage(input: Uint8Array): Promise<ProcessedImage> {
   const variants: ProcessedVariant[] = [];
   for (const targetWidth of widths) {
     const resized = base.clone().resize({ width: targetWidth, withoutEnlargement: true });
-    const avif = await resized.clone().avif({ quality: 55, effort: 4 }).toBuffer({ resolveWithObject: true });
+    const avif = await resized.clone().avif({ quality: 55, effort: 2 }).toBuffer({ resolveWithObject: true });
     const webp = await resized.clone().webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
     for (const [kind, output] of [
       ["avif", avif],

@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { runMigrations } from "@einsdrei/cms";
 import pg from "pg";
@@ -12,6 +13,7 @@ export default async function globalSetup(): Promise<void> {
   await admin.query(`CREATE DATABASE "${E2E_DATABASE}"`);
   await admin.end();
 
+  await rm(path.resolve(import.meta.dirname, "..", E2E_ENV.MEDIA_DIR), { recursive: true, force: true });
   const pool = new pg.Pool({ connectionString: E2E_ENV.DATABASE_URL });
   await runMigrations(pool, path.resolve(import.meta.dirname, "../migrations"));
   await pool.end();

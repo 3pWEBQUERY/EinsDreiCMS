@@ -1,5 +1,5 @@
 import { ADMIN_ROLE, type AuthUser } from "@einsdrei/cms";
-import { FileText, Layers, Users, X } from "lucide-react";
+import { FileText, ImageIcon, Layers, Users, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoutButton } from "../client/LogoutButton.js";
 import { PanelToggle } from "../client/PanelToggle.js";
@@ -21,7 +21,7 @@ interface ShellProps {
   ctx: AdminContext;
   user: AuthUser;
   /** Aktiver Hauptbereich. */
-  area: "content" | "users" | "account";
+  area: "content" | "media" | "users" | "account";
   panelTitle: string;
   sections: PanelSection[];
   children: ReactNode;
@@ -57,6 +57,14 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
                 <span className="ed-nav__label">Inhalte</span>
               </a>
             </li>
+            {ctx.cms.mediaPermissions(user).read ? (
+              <li>
+                <a className="ed-nav__link" href={`${ctx.basePath}/medien`} aria-current={areaCurrent(area, "media")}>
+                  <ImageIcon className="ed-icon" aria-hidden />
+                  <span className="ed-nav__label">Medien</span>
+                </a>
+              </li>
+            ) : null}
             {user.role === ADMIN_ROLE ? (
               <li>
                 <a className="ed-nav__link" href={`${ctx.basePath}/benutzer`} aria-current={areaCurrent(area, "users")}>

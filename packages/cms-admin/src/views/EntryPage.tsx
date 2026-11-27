@@ -1,4 +1,5 @@
 import {
+  ADMIN_ROLE,
   emptyEntry,
   titleFieldOf,
   type AuthUser,
@@ -21,6 +22,10 @@ function relationTargets(fields: Fields, into = new Set<string>()): Set<string> 
       into.add(field.to);
     } else if (field.type === "group" || field.type === "list") {
       relationTargets(field.fields, into);
+    } else if (field.type === "blocks") {
+      for (const block of field.blocks) {
+        relationTargets(block.fields, into);
+      }
     }
   }
   return into;
@@ -44,6 +49,15 @@ async function relationOptions(ctx: AdminContext, user: AuthUser, fields: Fields
     });
   }
   return result;
+}
+
+/** Namen für den Versionsverlauf. Nur Administratoren sehen die Benutzerliste; sonst bleibt der Verlauf ohne Namen. */
+async function people(ctx: AdminContext, user: AuthUser): Promise<Record<string, string>> {
+  if (user.role !== ADMIN_ROLE) {
+    return { [user.id]: user.name ?? user.email };
+  }
+  const users = await ctx.cms.auth.listUsers(user);
+  return Object.fromEntries(users.map((record) => [record.id, record.name ?? record.email]));
 }
 
 function localeSwitch(ctx: AdminContext, query: Query, href: string): { locale: string | undefined; switcher: LocaleSwitch | undefined } {
@@ -104,9 +118,10 @@ export async function CollectionEntryPage({
     if (!permissions.create) {
       notFound();
     }
-    initial = { id: null, status: "draft", deletedAt: null, updatedAt: null, data: emptyEntry(collection.fields) };
+    initial = { id: null, status: "draft", deletedAt: null, updatedAt: null, hasDraft: false, draftUpdatedAt: null, data: emptyEntry(collection.fields) };
   } else {
-    const doc = await api.findById(id, { includeTrash: true, fallback: false, ...(locale ? { locale } : {}) });
+    // Bearbeitet wird der Arbeitsstand: offener Entwurf, sonst der gespeicherte Stand.
+    const doc = await api.findById(id, { includeTrash: true, fallback: false, draft: true, ...(locale ? { locale } : {}) });
     if (!doc) {
       notFound();
     }
@@ -116,6 +131,8 @@ export async function CollectionEntryPage({
       status: doc.status,
       deletedAt: doc.deletedAt ? doc.deletedAt.toISOString() : null,
       updatedAt: doc.updatedAt.toISOString(),
+      hasDraft: doc.hasDraft,
+      draftUpdatedAt: doc.draftUpdatedAt ? doc.draftUpdatedAt.toISOString() : null,
       data: JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(collection.fields).map((name) => [name, record[name]])))) as Data,
     };
   }
@@ -142,6 +159,8 @@ export async function CollectionEntryPage({
         listHref={listHref}
         relationOptions={await relationOptions(ctx, user, collection.fields)}
         locale={switcher}
+        canUpload={ctx.cms.mediaPermissions(user).create}
+        people={await people(ctx, user)}
       />
     </>
   );
@@ -155,13 +174,15 @@ export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: Admin
   }
   const href = `${ctx.basePath}/einzeleintraege/${global.slug}`;
   const { locale, switcher } = localeSwitch(ctx, query, href);
-  const doc = await api.get({ fallback: false, ...(locale ? { locale } : {}) });
+  const doc = await api.get({ fallback: false, draft: true, ...(locale ? { locale } : {}) });
   const record = doc as Record<string, unknown>;
   const initial: EntryState = {
     id: null,
     status: doc.status,
     deletedAt: null,
     updatedAt: doc.updatedAt ? doc.updatedAt.toISOString() : null,
+    hasDraft: doc.hasDraft,
+    draftUpdatedAt: doc.draftUpdatedAt ? doc.draftUpdatedAt.toISOString() : null,
     data: JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(global.fields).map((name) => [name, record[name]])))) as Data,
   };
   const label = global.label ?? global.slug;
@@ -183,6 +204,8 @@ export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: Admin
         listHref={href}
         relationOptions={await relationOptions(ctx, user, global.fields)}
         locale={switcher}
+        canUpload={ctx.cms.mediaPermissions(user).create}
+        people={await people(ctx, user)}
       />
     </>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 interface Props {
   open: boolean;
@@ -20,6 +20,8 @@ interface Props {
  */
 export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Abbrechen", danger, pending, onConfirm, onCancel }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Eigene ID pro Dialog: Mehrere Dialoge auf einer Seite brauchen eindeutige Namen.
+  const titleId = useId();
   const returnFocus = useRef<Element | null>(null);
 
   useEffect(() => {
@@ -40,13 +42,13 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
     <dialog
       ref={ref}
       className="ed-dialog"
-      aria-labelledby="ed-dialog-title"
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onCancel();
       }}
     >
-      <h2 className="ed-dialog__title" id="ed-dialog-title">
+      <h2 className="ed-dialog__title" id={titleId}>
         {title}
       </h2>
       <div className="ed-dialog__body">{children}</div>

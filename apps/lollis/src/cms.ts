@@ -1,4 +1,13 @@
-import { createCms, createSmtpMailer, OutboxMailer, type Mailer } from "@einsdrei/cms";
+import path from "node:path";
+import {
+  createCms,
+  createSmtpMailer,
+  localMediaStorage,
+  OutboxMailer,
+  s3MediaStorage,
+  type Mailer,
+  type MediaStorage,
+} from "@einsdrei/cms";
 import config from "../einsdrei.config";
 
 function env(name: string): string {
@@ -21,6 +30,22 @@ function mailer(): Mailer {
   });
 }
 
+/** Bilder: S3-kompatibler Bucket (Railway), sonst ein lokaler Ordner (Entwicklung, Browser-Tests). */
+function mediaStorage(): MediaStorage {
+  const endpoint = process.env.S3_ENDPOINT;
+  if (endpoint) {
+    return s3MediaStorage({
+      endpoint,
+      bucket: env("S3_BUCKET"),
+      accessKeyId: env("S3_ACCESS_KEY_ID"),
+      secretAccessKey: env("S3_SECRET_ACCESS_KEY"),
+      region: process.env.S3_REGION ?? "auto",
+    });
+  }
+  // Laufzeitpfad (nicht Teil des Builds): Turbopack soll das Projekt dafür nicht nachverfolgen.
+  return localMediaStorage(path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.MEDIA_DIR ?? ".media"));
+}
+
 function create() {
   return createCms(config, {
     connectionString: env("DATABASE_URL"),
@@ -28,6 +53,7 @@ function create() {
     publicUrl: env("PUBLIC_URL"),
     siteName: "lollis.ch",
     mailer: mailer(),
+    media: { storage: mediaStorage() },
     onDatabaseError: (error) => {
       process.stderr.write(`[Datenbank] ${error.message}\n`);
     },

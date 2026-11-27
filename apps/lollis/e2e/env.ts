@@ -12,8 +12,11 @@ function withDatabase(url: string, name: string): string {
 
 export const ADMIN_DATABASE_URL = adminUrl;
 
+export const E2E_MEDIA_DIR = ".media-e2e";
+
 export const E2E_ENV = {
   DATABASE_URL: withDatabase(adminUrl, E2E_DATABASE),
+  MEDIA_DIR: E2E_MEDIA_DIR,
   EINSDREI_SECRET: "e2e-geheimnis-e2e-geheimnis-e2e-geheimnis",
   PUBLIC_URL: E2E_URL,
 };

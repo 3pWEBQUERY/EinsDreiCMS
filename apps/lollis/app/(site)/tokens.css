@@ -1,0 +1,146 @@
+/*
+ * Design-Tokens von lollis.ch. Werte und gemessene Kontraste: docs/design-lollis.md
+ * Komponenten verwenden nur diese semantischen Variablen.
+ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121013;
+  --surface: #1c181d;
+  --surface-raised: #241f25;
+  --line: #2e272f;
+  --line-strong: #776b78;
+  --text: #f4eeea;
+  --text-secondary: #b3a8a6;
+  --accent: #e0527a;
+  --accent-hover: #e86a8e;
+  --on-accent: #121013;
+  --gold: #b8915a;
+  --gold-text: #b8915a;
+  --text-on-image: #f4eeea;
+  --image-shade: rgb(18 16 19 / 85%);
+  --hero-shade: rgb(18 16 19 / 72%);
+  --backdrop: rgb(18 16 19 / 55%);
+  --image-placeholder: #241f25;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf6f2;
+  --surface: #ffffff;
+  --surface-raised: #f3ece6;
+  --line: #e8dfd8;
+  --line-strong: #8a7e7c;
+  --text: #1e1719;
+  --text-secondary: #6b5f60;
+  --accent: #9e1b45;
+  --accent-hover: #851539;
+  --on-accent: #ffffff;
+  --gold: #b8915a;
+  --gold-text: #866535;
+  --text-on-image: #f4eeea;
+  --image-shade: rgb(18 16 19 / 85%);
+  --hero-shade: rgb(18 16 19 / 72%);
+  --backdrop: rgb(250 246 242 / 45%);
+  --image-placeholder: #efe7e0;
+}
+
+/* Ohne JavaScript: Geräteeinstellung. Mit JavaScript setzt das Inline-Skript data-theme. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --bg: #faf6f2;
+    --surface: #ffffff;
+    --surface-raised: #f3ece6;
+    --line: #e8dfd8;
+    --line-strong: #8a7e7c;
+    --text: #1e1719;
+    --text-secondary: #6b5f60;
+    --accent: #9e1b45;
+    --accent-hover: #851539;
+    --on-accent: #ffffff;
+    --gold-text: #866535;
+    --backdrop: rgb(250 246 242 / 45%);
+    --image-placeholder: #efe7e0;
+  }
+}
+
+:root {
+  /* Schrift */
+  --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  --font-text: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 20px;
+  --display-sm: clamp(26px, 3vw + 14px, 36px);
+  --display-md: clamp(32px, 4vw + 16px, 52px);
+  --display-lg: clamp(40px, 6vw + 16px, 84px);
+  --leading-tight: 1.08;
+  --leading-heading: 1.15;
+  --leading-text: 1.6;
+  --tracking-display: -0.015em;
+  --tracking-label: 0.14em;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Abstände (4-px-Raster) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --section-gap: clamp(64px, 9vw, 128px);
+
+  /* Masse */
+  --content: 1200px;
+  --measure: 62ch;
+  --header-height: 64px;
+  --call-bar-height: 64px;
+  --control-height: 44px;
+  --icon: 20px;
+  --icon-sm: 16px;
+  --profile-ratio: 3 / 4;
+  --card-min: 160px;
+  --card-min-wide: 240px;
+  --gate-width: 440px;
+  --logo-size: 28px;
+
+  /* Formen */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --border: 1px;
+  --focus-width: 2px;
+  --focus-offset: 3px;
+
+  /* Bewegung */
+  --duration: 240ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --hover-zoom: 1.03;
+  --reveal-offset: 12px;
+  --gate-blur: 18px;
+}
+
+@media (width >= 1280px) {
+  :root {
+    --text-base: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+    --hover-zoom: 1;
+    --reveal-offset: 0px;
+  }
+}

@@ -1,10 +1,11 @@
 "use client";
 
-import type { EntityPermissions, Fields } from "@einsdrei/cms";
+import type { BlockConfig, EntityPermissions, Fields } from "@einsdrei/cms";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { fieldId, FieldList, type Data, type RelationOption } from "./FieldEditor.js";
+import { blockLabel, fieldId, FieldList, type Data, type RelationOption } from "./FieldEditor.js";
+import { VersionHistory } from "./VersionHistory.js";
 
 type Status = "draft" | "published";
 
@@ -13,6 +14,9 @@ export interface EntryState {
   status: Status;
   deletedAt: string | null;
   updatedAt: string | null;
+  /** Es gibt Änderungen neben dem veröffentlichten Stand. */
+  hasDraft: boolean;
+  draftUpdatedAt: string | null;
   data: Data;
 }
 
@@ -35,12 +39,17 @@ export interface EntryEditorProps {
   listHref: string;
   relationOptions: Record<string, RelationOption[]>;
   locale?: LocaleSwitch | undefined;
+  /** Darf Bilder hochladen. */
+  canUpload: boolean;
+  /** Namen der Personen für den Versionsverlauf (nur, wenn bekannt). */
+  people: Record<string, string>;
 }
 
-type Pending = "save" | "publish" | "unpublish" | "trash" | "restore" | "purge" | null;
-type Dialog = "trash" | "purge" | null;
+type Pending = "save" | "publish" | "unpublish" | "discard" | "trash" | "restore" | "purge" | null;
+type Dialog = "trash" | "purge" | "discard" | "unpublish" | null;
 
 const TIME = new Intl.DateTimeFormat("de-CH", { timeStyle: "short" });
+const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "short", timeStyle: "short" });
 
 function pickFields(fields: Fields, source: Data): Data {
   return Object.fromEntries(Object.keys(fields).map((name) => [name, source[name]]));
@@ -48,7 +57,7 @@ function pickFields(fields: Fields, source: Data): Data {
 
 /** Formular zum Anlegen und Bearbeiten eines Eintrags oder Einzeleintrags. */
 export function EntryEditor(props: EntryEditorProps) {
-  const { kind, slug, noun, fields, drafts, initial, permissions, apiPath, basePath, listHref, relationOptions, locale } = props;
+  const { kind, slug, noun, fields, drafts, initial, permissions, apiPath, basePath, listHref, relationOptions, locale, canUpload, people } = props;
   const [entry, setEntry] = useState(initial);
   const [data, setData] = useState<Data>(initial.data);
   const [saved, setSaved] = useState(() => JSON.stringify(initial.data));
@@ -71,11 +80,11 @@ export function EntryEditor(props: EntryEditorProps) {
     if (isNew ? !permissions.create : !permissions.update) {
       return "Du hast kein Recht, hier etwas zu ändern.";
     }
-    if (!isNew && entry.status === "published" && !permissions.publish) {
-      return "Veröffentlicht. Änderungen daran darf nur speichern, wer veröffentlichen darf.";
+    if (!drafts && !permissions.publish) {
+      return "Änderungen hier sind sofort sichtbar. Speichern darf nur, wer veröffentlichen darf.";
     }
     return null;
-  }, [trashed, isNew, permissions, entry.status]);
+  }, [trashed, isNew, permissions, drafts]);
 
   // Ungespeicherte Änderungen beim Verlassen der Seite nachfragen.
   useEffect(() => {
@@ -130,12 +139,66 @@ export function EntryEditor(props: EntryEditorProps) {
       window.location.assign(`${listHref}/${id}`);
       return;
     }
+    applyResult(result.data, next);
+    const time = TIME.format(new Date());
+    const live = result.data.status === "published";
+    const text =
+      action === "publish" || !drafts
+        ? `Veröffentlicht um ${time}.`
+        : live
+          ? `Als Entwurf gespeichert um ${time}. Die Website zeigt weiterhin den veröffentlichten Stand.`
+          : `Gespeichert um ${time}.`;
+    setMessage({ kind: "success", text });
+  }
+
+  function applyResult(doc: Record<string, unknown>, next: Data) {
     setData(next);
     setSaved(JSON.stringify(next));
-    setEntry({ ...entry, status: (result.data.status as Status | undefined) ?? status, updatedAt: (result.data.updatedAt as string | null) ?? null, data: next });
-    const time = TIME.format(new Date());
-    const verb = action === "publish" ? "Veröffentlicht" : action === "unpublish" ? "Zurückgezogen und als Entwurf gespeichert" : "Gespeichert";
-    setMessage({ kind: "success", text: `${verb} um ${time}.` });
+    setEntry({
+      ...entry,
+      status: (doc.status as Status | undefined) ?? entry.status,
+      updatedAt: (doc.updatedAt as string | null | undefined) ?? null,
+      hasDraft: doc.hasDraft === true,
+      draftUpdatedAt: (doc.draftUpdatedAt as string | null | undefined) ?? null,
+      data: next,
+    });
+  }
+
+  /** Zurückziehen oder Entwurf verwerfen. */
+  async function draftAction(action: "unpublish" | "discard") {
+    setPending(action);
+    setMessage(null);
+    const result = await apiRequest<Record<string, unknown>>(action === "unpublish" ? `${endpoint}/unpublish` : `${endpoint}/draft`, action === "unpublish" ? "POST" : "DELETE");
+    setPending(null);
+    setDialog(null);
+    if (!result.ok) {
+      fail(result.status, result.message, []);
+      return;
+    }
+    // Die Antwort zeigt die Standardsprache; in einer anderen Sprache den Arbeitsstand neu laden.
+    const doc = locale ? await reload() : result.data;
+    if (!doc) {
+      return;
+    }
+    applyResult(doc, pickFields(fields, doc));
+    setIssues([]);
+    setMessage({
+      kind: "success",
+      text: action === "unpublish" ? `Von der Website genommen um ${TIME.format(new Date())}. Der Eintrag ist jetzt ein Entwurf.` : "Entwurf verworfen. Angezeigt wird der veröffentlichte Stand.",
+    });
+  }
+
+  async function reload(): Promise<Record<string, unknown> | null> {
+    const params = new URLSearchParams({ draft: "true", fallback: "false" });
+    if (locale) {
+      params.set("locale", locale.current);
+    }
+    const result = await apiRequest<Record<string, unknown>>(`${endpoint}?${params.toString()}`, "GET");
+    if (!result.ok) {
+      fail(result.status, result.message, []);
+      return null;
+    }
+    return result.data;
   }
 
   async function lifecycle(action: "trash" | "restore" | "purge") {
@@ -159,6 +222,7 @@ export function EntryEditor(props: EntryEditorProps) {
   const statusLabel = trashed ? "Im Papierkorb" : entry.status === "published" ? "Veröffentlicht" : "Entwurf";
   const busy = pending !== null;
   const canEdit = readOnlyReason === null;
+  const live = !isNew && entry.status === "published";
 
   return (
     <form
@@ -166,12 +230,17 @@ export function EntryEditor(props: EntryEditorProps) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void save(entry.status === "published" ? "published" : "draft", "save");
+        void save(drafts ? "draft" : "published", "save");
       }}
     >
       <div className="ed-editor__bar">
         <div className="ed-editor__state" role="status" aria-live="polite">
           {isNew ? null : <span className={`ed-status ed-status--${trashed ? "trash" : entry.status}`}>{statusLabel}</span>}
+          {live && entry.hasDraft && !trashed ? (
+            <span className="ed-draft-note">
+              {`Unveröffentlichter Entwurf${entry.draftUpdatedAt ? ` vom ${DATE_TIME.format(new Date(entry.draftUpdatedAt))}` : ""}`}
+            </span>
+          ) : null}
           {dirty ? <span className="ed-dirty">Ungespeicherte Änderungen</span> : null}
           {message?.kind === "success" ? <span className="ed-saved">{message.text}</span> : null}
         </div>
@@ -196,14 +265,19 @@ export function EntryEditor(props: EntryEditorProps) {
                   In den Papierkorb
                 </button>
               ) : null}
-              {canEdit && drafts && entry.status === "published" ? (
-                <button type="button" className="ed-button" onClick={() => void save("draft", "unpublish")} disabled={busy}>
-                  {pending === "unpublish" ? "Wird zurückgezogen …" : "Zurückziehen"}
+              {canEdit && drafts && live && kind === "collection" && permissions.publish ? (
+                <button type="button" className="ed-button ed-button--ghost" onClick={() => { setDialog("unpublish"); }} disabled={busy}>
+                  Von der Website nehmen
                 </button>
               ) : null}
-              {canEdit && (entry.status === "draft" || isNew) && drafts ? (
+              {canEdit && drafts && live && entry.hasDraft ? (
+                <button type="button" className="ed-button ed-button--ghost" onClick={() => { setDialog("discard"); }} disabled={busy}>
+                  Entwurf verwerfen
+                </button>
+              ) : null}
+              {canEdit && drafts ? (
                 <button type="submit" className={`ed-button${permissions.publish ? "" : " ed-button--primary"}`} disabled={busy}>
-                  {pending === "save" ? "Wird gespeichert …" : "Entwurf speichern"}
+                  {pending === "save" ? "Wird gespeichert …" : live ? "Als Entwurf speichern" : "Entwurf speichern"}
                 </button>
               ) : null}
               {canEdit && permissions.publish ? (
@@ -215,11 +289,11 @@ export function EntryEditor(props: EntryEditorProps) {
                 >
                   {pending === "publish"
                     ? "Wird veröffentlicht …"
-                    : entry.status === "published" && !isNew
-                      ? "Änderungen veröffentlichen"
-                      : drafts
-                        ? "Veröffentlichen"
-                        : "Speichern"}
+                    : !drafts
+                      ? "Speichern"
+                      : live
+                        ? "Änderungen veröffentlichen"
+                        : "Veröffentlichen"}
                 </button>
               ) : null}
             </>
@@ -242,6 +316,9 @@ export function EntryEditor(props: EntryEditorProps) {
       ) : null}
 
       {readOnlyReason ? <p className="ed-alert ed-alert--info">{readOnlyReason}</p> : null}
+      {canEdit && live && drafts && !permissions.publish ? (
+        <p className="ed-alert ed-alert--info">Änderungen werden als Entwurf gespeichert. Sichtbar werden sie, wenn eine Person mit Recht sie veröffentlicht.</p>
+      ) : null}
 
       {message && message.kind !== "success" ? (
         <p className="ed-alert" role="alert" tabIndex={-1} ref={alertRef}>
@@ -278,7 +355,7 @@ export function EntryEditor(props: EntryEditorProps) {
                     target?.scrollIntoView({ block: "center" });
                   }}
                 >
-                  {labelForPath(fields, issue.path) ?? noun}
+                  {labelForPath(fields, issue.path, data) ?? noun}
                 </a>
                 {`: ${issue.message}`}
               </li>
@@ -291,7 +368,7 @@ export function EntryEditor(props: EntryEditorProps) {
         fields={fields}
         data={data}
         pathPrefix=""
-        ctx={{ issues, readOnly: !canEdit, relationOptions, drafts }}
+        ctx={{ issues, readOnly: !canEdit, relationOptions, drafts, apiPath, canUpload }}
         onChange={(next) => {
           setData(next);
           if (issues.length > 0) {
@@ -301,6 +378,50 @@ export function EntryEditor(props: EntryEditorProps) {
         }}
       />
 
+      {!isNew && drafts ? (
+        <VersionHistory
+          endpoint={endpoint}
+          people={people}
+          canRestore={canEdit}
+          dirty={dirty}
+          onRestored={async (number, doc) => {
+            const current = locale ? await reload() : doc;
+            if (!current) {
+              return;
+            }
+            applyResult(current, pickFields(fields, current));
+            setIssues([]);
+            setMessage({
+              kind: "success",
+              text: live
+                ? `Version ${String(number)} als Entwurf zurückgeholt. Sichtbar wird sie mit «Änderungen veröffentlichen».`
+                : `Version ${String(number)} zurückgeholt und gespeichert.`,
+            });
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={dialog === "discard"}
+        title="Entwurf verwerfen?"
+        confirmLabel="Entwurf verwerfen"
+        danger
+        pending={pending === "discard"}
+        onConfirm={() => void draftAction("discard")}
+        onCancel={() => { setDialog(null); }}
+      >
+        <p>Alle Änderungen seit dem letzten Veröffentlichen gehen verloren. Der veröffentlichte Stand bleibt, wie er ist.</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === "unpublish"}
+        title={`${noun} von der Website nehmen?`}
+        confirmLabel="Von der Website nehmen"
+        pending={pending === "unpublish"}
+        onConfirm={() => void draftAction("unpublish")}
+        onCancel={() => { setDialog(null); }}
+      >
+        <p>Besucher sehen den Eintrag danach nicht mehr. Er bleibt als Entwurf erhalten und lässt sich wieder veröffentlichen.</p>
+      </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "trash"}
         title={`${noun} in den Papierkorb legen?`}
@@ -326,13 +447,14 @@ export function EntryEditor(props: EntryEditorProps) {
   );
 }
 
-/** Lesbarer Name eines Feldpfads, z. B. «Preise 2 › Preis» für «prices.1.price». */
-function labelForPath(fields: Fields, path: string): string | undefined {
+/** Lesbarer Name eines Feldpfads, z. B. «Preise 2 › Preis» für «prices.1.price» oder «Inhalt › Block 3: Galerie › Bild». */
+function labelForPath(fields: Fields, path: string, data: Data): string | undefined {
   if (!path) {
     return undefined;
   }
   const parts: string[] = [];
   let current: Fields | undefined = fields;
+  let value: unknown = data;
   const segments = path.split(".");
   for (let index = 0; index < segments.length; index++) {
     const name = segments[index] ?? "";
@@ -340,12 +462,21 @@ function labelForPath(fields: Fields, path: string): string | undefined {
     if (!field) {
       return parts.length > 0 ? parts.join(" › ") : path;
     }
-    let label = field.label ?? name;
-    if (field.type === "list" && /^\d+$/.test(segments[index + 1] ?? "")) {
-      label = `${label} ${String(Number(segments[index + 1]) + 1)}`;
+    value = value && typeof value === "object" ? (value as Data)[name] : undefined;
+    parts.push(field.label ?? name);
+    const next = segments[index + 1] ?? "";
+    if ((field.type === "list" || field.type === "blocks") && /^\d+$/.test(next)) {
+      const item = Array.isArray(value) ? (value[Number(next)] as Data | undefined) : undefined;
+      value = item;
       index++;
+      if (field.type === "blocks") {
+        const block: BlockConfig | undefined = field.blocks.find((candidate) => candidate.slug === item?.type);
+        parts.push(`Block ${String(Number(next) + 1)}${block ? `: ${blockLabel(block)}` : ""}`);
+        current = block?.fields;
+        continue;
+      }
+      parts[parts.length - 1] = `${field.label ?? name} ${String(Number(next) + 1)}`;
     }
-    parts.push(label);
     current = field.type === "group" || field.type === "list" ? field.fields : undefined;
   }
   return parts.join(" › ");

@@ -19,7 +19,7 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 
 async function createPage(page: Page, title: string, slug: string): Promise<string> {
   await page.goto("/admin/inhalte/pages/neu");
-  await page.getByRole("textbox", { name: /^Titel/ }).fill(title);
+  await page.getByRole("textbox", { name: /^Titel \(Pflicht/ }).fill(title);
   await page.getByRole("textbox", { name: /^Adresse/ }).fill(slug);
   await page.getByRole("button", { name: "Entwurf speichern" }).click();
   await expect(page).toHaveURL(/\/admin\/inhalte\/pages\/[0-9a-f-]{36}$/);
@@ -75,26 +75,42 @@ test.describe("Verwaltungsbereich", () => {
   test("Pflichtfelder: Zusammenfassung mit Links zu den Feldern, Eingaben bleiben erhalten", async ({ page }) => {
     await login(page, ADMIN.email);
     await page.goto("/admin/inhalte/pages/neu");
-    await page.getByRole("textbox", { name: /^Titel/ }).fill("Ohne Adresse");
+    await page.getByRole("textbox", { name: /^Titel \(Pflicht/ }).fill("Ohne Adresse");
     await page.getByRole("button", { name: "Veröffentlichen" }).click();
     const summary = page.locator(".ed-summary");
     await expect(summary).toBeFocused();
     await expect(summary.getByRole("listitem")).toHaveText(["Adresse: Pflichtfeld"]);
     await summary.getByRole("link", { name: "Adresse" }).click();
     await expect(page.getByRole("textbox", { name: /^Adresse/ })).toBeFocused();
-    await expect(page.getByRole("textbox", { name: /^Titel/ })).toHaveValue("Ohne Adresse");
+    await expect(page.getByRole("textbox", { name: /^Titel \(Pflicht/ })).toHaveValue("Ohne Adresse");
     await expect(page.locator(".ed-dirty")).toBeVisible();
   });
 
-  test("Administrator veröffentlicht, zieht zurück, legt in den Papierkorb und stellt wieder her", async ({ page }) => {
+  test("Administrator veröffentlicht, ändert als Entwurf, verwirft, nimmt von der Website, Papierkorb", async ({ page, request }) => {
     await login(page, ADMIN.email);
-    await createPage(page, "Ambiente", "ambiente");
+    const id = await createPage(page, "Ambiente", "ambiente");
     const state = page.locator(".ed-editor__state .ed-status");
+    const title = page.getByRole("textbox", { name: /^Titel \(Pflicht/ });
     await page.getByRole("button", { name: "Veröffentlichen" }).click();
     await expect(page.locator(".ed-saved")).toContainText("Veröffentlicht um");
     await expect(state).toHaveText("Veröffentlicht");
-    await page.getByRole("button", { name: "Zurückziehen" }).click();
-    await expect(page.locator(".ed-saved")).toContainText("Zurückgezogen");
+
+    // Änderung an einer veröffentlichten Seite: Entwurf daneben, Besucher sehen weiter den alten Titel.
+    await title.fill("Ambiente (neu)");
+    await page.getByRole("button", { name: "Als Entwurf speichern" }).click();
+    await expect(page.locator(".ed-saved")).toContainText("Die Website zeigt weiterhin den veröffentlichten Stand");
+    await expect(page.locator(".ed-draft-note")).toContainText("Unveröffentlichter Entwurf");
+    // Eigener Anfragekontext ohne Sitzung = Besucher.
+    const live = await request.get(`/api/v1/pages/${id}`);
+    expect(((await live.json()) as { title: string }).title).toBe("Ambiente");
+    await page.getByRole("button", { name: "Entwurf verwerfen" }).click();
+    await page.getByRole("dialog", { name: "Entwurf verwerfen?" }).getByRole("button", { name: "Entwurf verwerfen" }).click();
+    await expect(title).toHaveValue("Ambiente");
+    await expect(page.locator(".ed-draft-note")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Von der Website nehmen" }).click();
+    await page.getByRole("dialog", { name: /von der Website nehmen\?/ }).getByRole("button", { name: "Von der Website nehmen" }).click();
+    await expect(page.locator(".ed-saved")).toContainText("Von der Website genommen");
     await expect(state).toHaveText("Entwurf");
 
     await page.getByRole("button", { name: "In den Papierkorb" }).click();
@@ -104,7 +120,7 @@ test.describe("Verwaltungsbereich", () => {
     await expect(page).toHaveURL(/filter=trash/);
     await page.getByRole("link", { name: "Ambiente" }).click();
     await expect(page.getByText("liegt im Papierkorb")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: /^Titel/ })).toBeDisabled();
+    await expect(page.getByRole("textbox", { name: /^Titel \(Pflicht/ })).toBeDisabled();
     await page.getByRole("button", { name: "Wiederherstellen" }).click();
     await expect(page.locator(".ed-saved")).toContainText("wiederhergestellt");
   });
