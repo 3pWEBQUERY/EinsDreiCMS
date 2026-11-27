@@ -1,8 +1,17 @@
 {
-  "name": "@einsdrei/cms",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@3pwebquery/einsdrei-cms",
+  "version": "1.0.0",
   "description": "EinsDrei-CMS Kern: Schema-Definition, Datenzugriff, Migrationen",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3pWEBQUERY/EinsDreiCMS.git",
+    "directory": "packages/cms"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
   "type": "module",
   "exports": {
     ".": {

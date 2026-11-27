@@ -1,8 +1,17 @@
 {
-  "name": "@einsdrei/cms-module-blog",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@3pwebquery/einsdrei-cms-module-blog",
+  "version": "1.0.0",
   "description": "EinsDrei-CMS Modul Blog: Beiträge, Kategorien, neueste Beiträge",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3pWEBQUERY/EinsDreiCMS.git",
+    "directory": "packages/cms-module-blog"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -19,7 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@einsdrei/cms": "workspace:*"
+    "@einsdrei/cms": "workspace:@3pwebquery/einsdrei-cms@^"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",

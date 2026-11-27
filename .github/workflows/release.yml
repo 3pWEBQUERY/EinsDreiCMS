@@ -1,0 +1,67 @@
+name: Release
+
+# Veröffentlicht die Pakete in GitHub Packages, sobald eine neue Version eingecheckt ist
+# (pnpm release <version>). Vorher laufen Build, Typen, Lint und Tests gegen Postgres;
+# danach entsteht mit create-einsdrei ein neues Projekt aus den veröffentlichten Paketen und wird gebaut.
+on:
+  push:
+    paths:
+      - "packages/*/package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: einsdrei
+          POSTGRES_PASSWORD: einsdrei
+          POSTGRES_DB: einsdrei
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einsdrei"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://einsdrei:einsdrei@localhost:5432/einsdrei
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: "@3pwebquery"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Pakete veröffentlichen (nur neue Versionen)
+        run: node scripts/publish-packages.mjs
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Neues Projekt aus den veröffentlichten Paketen
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EINSDREI_SECRET: probe-geheimnis-probe-geheimnis-probe-geheim
+          PUBLIC_URL: http://localhost:3000
+        run: |
+          VERSION=$(node -p "require('./packages/cms/package.json').version")
+          cd "$RUNNER_TEMP"
+          pnpm dlx "@3pwebquery/create-einsdrei@$VERSION" probe --name "Probe AG" --install
+          cd probe
+          export DATABASE_URL=postgres://einsdrei:einsdrei@localhost:5432/einsdrei
+          pnpm migrate
+          pnpm typecheck
+          pnpm build

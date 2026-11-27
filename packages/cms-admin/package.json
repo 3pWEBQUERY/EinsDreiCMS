@@ -1,8 +1,17 @@
 {
-  "name": "@einsdrei/cms-admin",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@3pwebquery/einsdrei-cms-admin",
+  "version": "1.0.0",
   "description": "EinsDrei-CMS Verwaltungsbereich (Next.js App Router)",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3pWEBQUERY/EinsDreiCMS.git",
+    "directory": "packages/cms-admin"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -30,7 +39,7 @@
     "react-dom": "^19.3.0"
   },
   "dependencies": {
-    "@einsdrei/cms": "workspace:*",
+    "@einsdrei/cms": "workspace:@3pwebquery/einsdrei-cms@^",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",

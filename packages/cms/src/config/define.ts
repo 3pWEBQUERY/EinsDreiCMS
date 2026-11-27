@@ -166,8 +166,10 @@ export function defineConfig<
 >(input: CmsConfigInput<C, G> & CmsModulesInput<M>): CmsConfig<WithModuleCollections<C, M>, WithModuleGlobals<G, M>> {
   const modules: readonly ModuleConfig[] = input.modules ?? [];
   validateModules(modules);
-  const collections = [...input.collections, ...modules.flatMap((module) => module.collections ?? [])] as unknown as WithModuleCollections<C, M>;
-  const globals = [...(input.globals ?? []), ...modules.flatMap((module) => module.globals ?? [])] as unknown as WithModuleGlobals<G, M>;
+  // Module markieren Texte als übersetzbar; ohne Mehrsprachigkeit im Projekt gelten sie einfach einsprachig.
+  const adapt = <E extends CollectionConfig | GlobalConfig>(entity: E): E => (input.localization ? entity : { ...entity, fields: withoutLocalized(entity.fields) });
+  const collections = [...input.collections, ...modules.flatMap((module) => (module.collections ?? []).map(adapt))] as unknown as WithModuleCollections<C, M>;
+  const globals = [...(input.globals ?? []), ...modules.flatMap((module) => (module.globals ?? []).map(adapt))] as unknown as WithModuleGlobals<G, M>;
   validateConfig(collections, globals, input.localization);
   validateRedirects(collections, input.redirects);
   const roles = { ...BUILT_IN_ROLES, ...input.auth?.roles };
@@ -192,6 +194,23 @@ export function defineConfig<
     modules,
     model,
   };
+}
+
+/** Felder ohne «übersetzbar» (für Module in einsprachigen Projekten), auch in Gruppen, Listen und Blöcken. */
+function withoutLocalized(fields: Fields): Fields {
+  const result: Record<string, Field> = {};
+  for (const [name, definition] of Object.entries(fields)) {
+    const copy = { ...definition } as Field & { localized?: boolean; fields?: Fields; blocks?: readonly BlockConfig[] };
+    delete copy.localized;
+    if (copy.fields) {
+      copy.fields = withoutLocalized(copy.fields);
+    }
+    if (copy.blocks) {
+      copy.blocks = copy.blocks.map((block) => ({ ...block, fields: withoutLocalized(block.fields) }));
+    }
+    result[name] = copy;
+  }
+  return result;
 }
 
 const MODULE_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

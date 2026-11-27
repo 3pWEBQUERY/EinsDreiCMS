@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/.next/**", "**/next-env.d.ts"],
+    ignores: ["**/dist/**", "**/node_modules/**", "**/coverage/**", "**/.next/**", "**/next-env.d.ts", "packages/create-einsdrei/template/**", "projects/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
@@ -33,7 +33,8 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ["**/*.js"],
+    files: ["**/*.js", "**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
+    languageOptions: { ...tseslint.configs.disableTypeChecked.languageOptions, globals: { console: "readonly", process: "readonly" } },
   },
 );

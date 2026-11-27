@@ -1,0 +1,28 @@
+{
+  "name": "@3pwebquery/create-einsdrei",
+  "version": "1.0.0",
+  "description": "Legt ein neues Projekt mit EinsDrei-CMS an",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3pWEBQUERY/EinsDreiCMS.git",
+    "directory": "packages/create-einsdrei"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "type": "module",
+  "bin": {
+    "create-einsdrei": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "template"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

@@ -85,6 +85,13 @@ describe("Modul-Schnittstelle", () => {
     expect(seen.map((change) => `${change.slug}:${change.action}:${String(change.visible)}`)).toContain("pages:create:true");
   });
 
+  it("Module mit übersetzbaren Feldern laufen auch in einsprachigen Projekten", () => {
+    const multilingual = defineModule({ name: "news", collections: [defineCollection({ slug: "news", fields: { title: field.text({ localized: true }), items: field.list({ localized: true, fields: { text: field.text() } }) } })] });
+    const single = defineConfig({ collections: [], modules: [multilingual] });
+    expect(single.collections[0]?.fields.title).toEqual({ type: "text" });
+    expect(single.model.schema.tables.some((table) => table.name === "news_locales")).toBe(false);
+  });
+
   it("lehnt doppelte Module und ungültige Namen ab", () => {
     expect(() => defineConfig({ collections: [], modules: [guestbook, guestbook] })).toThrow(/doppelt/);
     expect(() => defineConfig({ collections: [], modules: [defineModule({ name: "Gäste" })] })).toThrow(/Kleinbuchstaben/);

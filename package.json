@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "pnpm -r run test",
     "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm test",
-    "db:up": "docker compose up -d --wait postgres"
+    "db:up": "docker compose up -d --wait postgres",
+    "release": "node scripts/version.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

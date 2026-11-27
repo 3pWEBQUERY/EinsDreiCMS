@@ -36,19 +36,19 @@ importers:
   apps/lollis:
     dependencies:
       '@einsdrei/cms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms@^
         version: link:../../packages/cms
       '@einsdrei/cms-admin':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms-admin@^
         version: link:../../packages/cms-admin
       '@einsdrei/cms-editor':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms-editor@^
         version: link:../../packages/cms-editor
       '@einsdrei/cms-module-blog':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms-module-blog@^
         version: link:../../packages/cms-module-blog
       '@einsdrei/cms-module-forms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms-module-forms@^
         version: link:../../packages/cms-module-forms
       '@fontsource-variable/fraunces':
         specifier: 5.3.0
@@ -158,7 +158,7 @@ importers:
   packages/cms-admin:
     dependencies:
       '@einsdrei/cms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms@^
         version: link:../cms
       '@tiptap/core':
         specifier: 3.35.1
@@ -201,10 +201,10 @@ importers:
   packages/cms-editor:
     dependencies:
       '@einsdrei/cms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms@^
         version: link:../cms
       '@einsdrei/cms-admin':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms-admin@^
         version: link:../cms-admin
       '@tiptap/core':
         specifier: 3.35.1
@@ -241,7 +241,7 @@ importers:
   packages/cms-module-blog:
     dependencies:
       '@einsdrei/cms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms@^
         version: link:../cms
     devDependencies:
       '@types/pg':
@@ -254,7 +254,7 @@ importers:
   packages/cms-module-forms:
     dependencies:
       '@einsdrei/cms':
-        specifier: workspace:*
+        specifier: workspace:@3pwebquery/einsdrei-cms@^
         version: link:../cms
     devDependencies:
       '@types/pg':
@@ -263,6 +263,8 @@ importers:
       pg:
         specifier: 8.23.1
         version: 8.23.1
+
+  packages/create-einsdrei: {}
 
 packages:
 

@@ -1,8 +1,17 @@
 {
-  "name": "@einsdrei/cms-module-forms",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@3pwebquery/einsdrei-cms-module-forms",
+  "version": "1.0.0",
   "description": "EinsDrei-CMS Modul Formulare: Formulare im CMS, Eingangsliste, E-Mail bei neuer Anfrage",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3pWEBQUERY/EinsDreiCMS.git",
+    "directory": "packages/cms-module-forms"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -19,7 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@einsdrei/cms": "workspace:*"
+    "@einsdrei/cms": "workspace:@3pwebquery/einsdrei-cms@^"
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
