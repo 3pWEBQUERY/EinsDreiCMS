@@ -1,6 +1,6 @@
 # Baubericht Etappe 6: Pakete, Projekt-Generator, Module Formulare und Blog
 
-Stand: 27.11.2026 · `@3pwebquery/einsdrei-*` 1.0.0 (im Code `@einsdrei/*`), `@3pwebquery/create-einsdrei`, App `apps/lollis`, Projekt `projects/beispiel`
+Stand: 27.11.2026 · `@3pwebquery/einsdrei-*` 1.0.1 (im Code `@einsdrei/*`), `@3pwebquery/create-einsdrei`, App `apps/lollis`, Projekt `projects/beispiel`
 
 Vorgaben Alexander:
 - Pakete privat über GitHub Packages.
@@ -124,20 +124,20 @@ cd kunde && cp .env.example .env.local && pnpm migrate && pnpm dev
 
 | Kriterium | Beleg |
 | --- | --- |
-| Kern als versionierte Pakete | Release-Workflow, Lauf 1 grün: alle sechs Pakete 1.0.0 in GitHub Packages |
+| Kern als versionierte Pakete | Release-Workflow: Lauf 1 grün (alle sechs Pakete 1.0.0), Lauf 2 grün (1.0.1), beide in GitHub Packages |
 | Ein neues Projekt entsteht mit einem Befehl | Release-Workflow, Schritt «Neues Projekt aus den veröffentlichten Paketen»: `pnpm dlx @3pwebquery/create-einsdrei@1.0.0 probe --install`, dann Migration, Typen, Build; `scaffold.test.ts` «legt ein Projekt an: Name und Kern-Version gesetzt, Dateien für npm umbenannt», «überschreibt nie einen Ordner mit Inhalt» |
-| … und läuft auf Railway | Railway-Projekt «einsdrei-beispiel» (eigene Postgres, Dienst aus `projects/beispiel`) – **offen**, siehe unten |
-| Kern-Update per Versionssprung, ohne Projektcode anzufassen | **offen**, siehe unten: 1.0.1 veröffentlichen, in `projects/beispiel/package.json` nur die Versionen anheben |
+| … und läuft auf Railway | Railway-Projekt «einsdrei-beispiel», https://beispiel-production.up.railway.app: eigene Postgres, Dienst aus `projects/beispiel` (erzeugt mit `create-einsdrei`, unverändert). Erster Deploy (Commit 750d446): Pakete `@3pwebquery/einsdrei-* 1.0.0` aus GitHub Packages, Migration `0001_initial` ausgeführt, Prüfung `/admin/anmelden` bestanden |
+| Kern-Update per Versionssprung, ohne Projektcode anzufassen | 1.0.1 veröffentlicht (Release-Lauf 2: Prüfung, Veröffentlichung, neues Projekt aus 1.0.1). Commit 43b0922 ändert in `projects/beispiel` nur die vier Versionsangaben in `package.json` (`^1.0.0` → `^1.0.1`). Den Kern-Commit selbst hat Railway für das Beispiel übersprungen; den Versionssprung hat es gebaut: Pakete 1.0.1, «Keine ausstehenden Migrationen», Prüfung bestanden |
 | Modul-Schnittstelle | `modules.test.ts`: «bringt Inhaltstypen mit: Tabellen über die Migrationen des Projekts, typisierter Zugriff», «stellt eigene Endpunkte bereit – mit Platzhaltern, Begrenzung und E-Mail über den Kern», «ruft Hooks nach dem Speichern auf, auch für Inhaltstypen des Projekts», «Module mit übersetzbaren Feldern laufen auch in einsprachigen Projekten», «lehnt doppelte Module und ungültige Namen ab» |
 | Modul Formulare mit Eingangsliste und E-Mail | `forms.test.ts`: «speichert eine Anfrage in der Eingangsliste und schickt eine E-Mail an die Empfänger», «prüft auf dem Server und meldet Fehler pro Feld – in der Sprache der Seite», «nimmt Spam scheinbar an, speichert aber nichts (Honigtopf, zu schnell ausgefüllt)», «begrenzt Anfragen pro Adresse; Entwürfe und Unbekanntes gibt es nicht», «Anfragen lesen nur Angemeldete im Team; anlegen geht nur über das Formular»; `e2e/module.spec.ts` «Formular: Fehler am Feld und in der Zusammenfassung, dann gesendet; Anfrage in der Eingangsliste» (mit axe), «Formular auf Französisch …», «Eingangsliste: Anfragen erscheinen in der Verwaltung unter «Anfragen»» |
 | Modul Blog | `blog.test.ts`: «listet veröffentlichte Beiträge, neueste zuerst – ohne Entwürfe und ohne Datum in der Zukunft», «liefert einen Beitrag nach Adresse; zukünftige und Entwürfe nicht», «neue Adresse eines Beitrags: Weiterleitung entsteht über den Kern, pro übersetzter Sprache»; `e2e/module.spec.ts` «Blog: Übersicht, Beitrag und Block «Neueste Beiträge»; Beiträge mit Datum in der Zukunft noch nicht» (mit axe) |
 
 ## Offen
 
-- **Beispielprojekt auf Railway:**
-  - Das Projekt «einsdrei-beispiel» ist angelegt, mit eigener Postgres und Dienst «beispiel» aus `projects/beispiel`.
-  - Build `pnpm install --no-frozen-lockfile && pnpm build` (noch ohne Lockfile), vor dem Start `pnpm migrate`, Adresse https://beispiel-production.up.railway.app.
-  - Es fehlt die Variable **`NPM_TOKEN`**, ein GitHub-Token mit `read:packages`, damit Railway die privaten Pakete laden kann. Danach folgen Deploy, das Update auf 1.0.1 und der Nachweis hier im Bericht.
-- **Lockfile des Beispielprojekts:** Ohne Token liess sich hier keines erzeugen. Der Generator mit `--install` erzeugt es; für `projects/beispiel` entsteht es beim ersten Install mit Token.
+- **Lockfile des Beispielprojekts:**
+  - Ohne Token liess sich hier keines erzeugen, deshalb baut Railway mit `pnpm install --no-frozen-lockfile`.
+  - Der Generator mit `--install` erzeugt das Lockfile. In einem echten Kundenprojekt gehört es eingecheckt; dann zieht ein Kern-Update über `pnpm update` auch das Lockfile nach.
+- **Ein Administrator für das Beispiel** fehlt noch. Bei Bedarf: `einsdrei user:invite --email … --role admin` mit der `DATABASE_URL` des Beispiels.
+- **NPM_TOKEN:** Gesetzt am Dienst «beispiel». Weitere Projekte brauchen es auch; bei Ablauf des Tokens scheitert der Build.
 - **E-Mail-Versand auf Railway:** Erst mit `SMTP_URL` und `MAIL_FROM` (Vorgabe «erst ohne Versand»).
 - **Formulare auf lollis.ch:** Sie liegen als Entwurf auf «Kontakt» und «Jobs»; prüfen und veröffentlichen macht Alexander. Empfänger eintragen.
