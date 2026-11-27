@@ -232,6 +232,19 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
+  packages/cms-module-forms:
+    dependencies:
+      '@einsdrei/cms':
+        specifier: workspace:*
+        version: link:../cms
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
 packages:
 
   '@babel/code-frame@7.29.7':
