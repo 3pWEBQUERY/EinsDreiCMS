@@ -39,11 +39,11 @@ export function CallBar({ site }: { site: Site }) {
     return null;
   }
   return (
-    <div className="l-call-bar">
+    <aside className="l-call-bar" aria-label="Anrufen">
       <a className="l-button l-button--primary l-button--block" href={telHref(phone)}>
         <Phone className="l-icon" aria-hidden />
         {`Anrufen ${phone}`}
       </a>
-    </div>
+    </aside>
   );
 }

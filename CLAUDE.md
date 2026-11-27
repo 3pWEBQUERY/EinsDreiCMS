@@ -42,6 +42,8 @@ einsdrei migrate                            # ausstehende Migrationen ausführen
 einsdrei migrate:status
 einsdrei migrate:check                      # CI: weicht die Konfiguration von den Migrationen ab?
 einsdrei user:invite --email x --role admin # Person einladen, Link wird ausgegeben (erster Administrator)
+pnpm --filter lollis import:wordpress --probe   # Import der alten Seite nur lesen (NODE_USE_ENV_PROXY=1 hinter Proxy)
+pnpm --filter lollis import:wordpress           # einmaliger Import in eine leere Datenbank (--ab-seiten nach Abbruch)
 ```
 
 ## Ordnerstruktur
@@ -57,6 +59,7 @@ packages/
     src/db/               Drizzle-Tabellen aus dem Modell
     src/auth/             Rollen, Rechte, Anmeldung, Sitzungen, Zwei-Faktor, Token, Anfragebegrenzung
     src/mail/             E-Mail (SMTP, Postausgang) und Vorlagen
+    src/media/            Mediathek: Speicher (lokal/S3), Bildgrössen (sharp), Verwendung, Löschen
     src/rest/             REST-Handler (Web-Request → Response), OpenAPI
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
@@ -74,7 +77,11 @@ apps/
     einsdrei.config.ts    Inhaltsmodell
     migrations/           erzeugte SQL-Migrationen (eingecheckt)
     app/(admin)/          Verwaltungsbereich (eigenes Root-Layout)
-    app/api/v1/           REST-Schnittstelle
+    app/api/v1/           REST-Schnittstelle (inkl. /files für Bilder)
+    app/(site)/           öffentliche Seite (eigenes Root-Layout, Tokens hell/dunkel, Altershinweis)
+    blocks/               Blöcke: definitions.ts (Felder), render.tsx (Darstellung)
+    src/site/             Daten und Komponenten der öffentlichen Seite
+    scripts/              einmaliger WordPress-Import
     e2e/                  Playwright-Tests
 docs/                     PRD, Entscheide, Design, Bauberichte
 ```

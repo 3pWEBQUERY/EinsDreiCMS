@@ -337,6 +337,10 @@ a {
   .l-main {
     padding-bottom: 0;
   }
+
+  .l-hero {
+    min-height: min(88svh, 820px);
+  }
 }
 
 /* ───────── Abschnitte ───────── */
@@ -347,8 +351,9 @@ a {
   padding: 0 var(--gutter);
 }
 
-.l-section--text {
-  max-width: calc(var(--measure) + 2 * var(--gutter));
+.l-section--text > .l-section__title,
+.l-section--text > .l-prose {
+  max-width: var(--measure);
 }
 
 .l-section__head {
@@ -444,7 +449,8 @@ h1.l-section__title {
   position: relative;
   display: grid;
   align-items: end;
-  min-height: min(88vh, 820px);
+  /* Auf dem Handy bleiben die Aktionen über der festen Leiste «Anrufen» sichtbar. */
+  min-height: min(calc(88svh - var(--call-bar-height)), 820px);
   overflow: hidden;
   background: var(--image-placeholder);
 }

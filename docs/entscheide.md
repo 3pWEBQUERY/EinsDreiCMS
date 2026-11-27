@@ -2,6 +2,21 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 3 (bis zum Checkpoint Startseite)
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Entwurf neben dem veröffentlichten Stand | Die Tabellen halten, was Besucher sehen. Änderungen an veröffentlichten Einträgen liegen als JSON in der Spalte `draft` (pro Sprache), bis veröffentlicht wird. Veröffentlichen schreibt den Entwurf in die Tabellen und legt eine Version an. | Besucher sehen nie einen Entwurf (PRD); Filtern und Sortieren laufen weiter über echte Spalten. |
+| Rechte beim Ändern | «Speichern» an einem veröffentlichten Eintrag braucht nur das Recht «Ändern» (es entsteht ein Entwurf); sichtbar wird es nur mit dem Recht «Veröffentlichen». Etappe 2 hatte das Ändern veröffentlichter Einträge ganz gesperrt. | Live-Bearbeitung (Etappe 4) sichert laufend Entwürfe; die Redaktion soll Änderungen vorbereiten können. |
+| Versionen | Tabelle `<tabelle>_versions` pro Inhaltstyp mit vollständigem Stand aller Sprachen (JSON). Zurückholen legt die Version als Entwurf an. | PRD: Versionen als vollständiger Stand in eigener Tabelle. |
+| Blöcke | `field.blocks` mit `defineBlock` (Version + Umwandlungen), gespeichert als JSONB `{ id, type, version, …Felder }`. Umgewandelt wird beim Lesen und Speichern, auch beim Zurückholen alter Versionen. | PRD «Offener Punkt»: Versionsnummer pro Block und Umwandlungsfunktion. |
+| Medien | Speicher lokal (Entwicklung, Tests) oder S3-kompatibel (Railway Bucket, aws4fetch). Bildgrössen 320–2560 px in AVIF und WebP (sharp, AVIF mit `effort: 2`), Original ohne Metadaten (keine GPS-Daten). Alternativtext Pflicht, Fokuspunkt, Ordner, Verwendung. | PRD Medien; `effort: 4` war beim Import 6-mal langsamer bei kaum besserer Qualität. |
+| Löschen von Bildern | Ein Bild verschwindet überall: Bildspalten über den Fremdschlüssel, JSON (Blöcke, Entwürfe, Versionen) durch Ersetzen der ID, danach die Dateien im Speicher. Felder mit `deleteWithEntry` (Profilfotos) löschen ihre Bilder mit dem endgültig gelöschten Eintrag, auch aus Entwürfen und Versionen. | lollis.ch: Profile samt Bildern vollständig löschbar, auch aus Versionen und Bucket. |
+| Hochladen | multipart mit Kopfzeile `x-einsdrei-upload: 1` (CSRF), gestreamt mit harten Grenzen (@fastify/busboy, 20 MB). Dateien unter `/api/v1/files/…`, öffentlich und dauerhaft zwischengespeichert. | Request.formData() puffert unbegrenzt und ist für Server als veraltet markiert. |
+| Seitenadressen lollis.ch | `/` Start, `/girls`, `/demnaechst`, `/girls/<name>`, `/preise`, `/ambiente`, `/jobs`, `/faq`, `/kontakt`, `/datenschutz`. Alte Adressen als Inhaltstyp «Weiterleitungen» (42 Einträge aus dem Import). | Kurze deutsche Adressen; Weiterleitungen in der Verwaltung pflegbar. |
+| Import | Einmaliges Skript liest die öffentliche Seite (kein WordPress-Zugang). Nicht mehr aufgeführte Profile (30) kommen als Entwurf. Fehlende Bilder auf der alten Seite werden übersprungen und gemeldet. | Keine erfundenen Daten; Personen, die nicht mehr da sind, nicht öffentlich. |
+| Stimmungsbild Startseite | Ambiente-Foto (Dachzimmer, warmes Licht) statt des bisherigen Titelbilds (Aktfoto, 1200 × 600 px); das bisherige liegt in der Mediathek. | Leitidee «Boutique-Hotel, nicht plakativ», Auflösung. **Offen: Entscheid Alexander.** |
+
 ## 27.11.2026 – Etappe 2
 
 | Thema | Entscheid | Begründung |

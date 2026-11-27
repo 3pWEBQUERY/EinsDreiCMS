@@ -59,7 +59,7 @@ test.describe("Etappe 3: Mediathek, Blöcke, Versionen", () => {
 
   test("Block-Editor mit Bildauswahl; Abnahme: fünf Blöcke veröffentlichen, ändern, vorherige Version zurückholen", async ({ page, request }) => {
     const { cms } = testCms();
-    const image = await cms.system.media.upload({ file: new Uint8Array(readFileSync(IMAGE)), filename: "zimmer.jpg", alt: "Zimmer mit gedämpftem Licht" });
+    await cms.system.media.upload({ file: new Uint8Array(readFileSync(IMAGE)), filename: "zimmer.jpg", alt: "Zimmer mit gedämpftem Licht" });
     await cms.close();
 
     await login(page, ADMIN.email);

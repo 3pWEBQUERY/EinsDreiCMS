@@ -99,10 +99,15 @@ describe("Anmeldung", () => {
   });
 
   it("verrät nicht, ob eine E-Mail-Adresse existiert", async () => {
-    const unknown = cms.auth.login({ email: "niemand@example.ch", password: PASSWORD });
-    const wrong = cms.auth.login({ email: "chefin@example.ch", password: "falsches-passwort-123" });
-    await expect(unknown).rejects.toThrow("E-Mail oder Passwort ist falsch.");
-    await expect(wrong).rejects.toThrow("E-Mail oder Passwort ist falsch.");
+    // Beide gleichzeitig abwarten: sonst gilt die zweite Ablehnung kurz als unbehandelt.
+    const [unknown, wrong] = await Promise.allSettled([
+      cms.auth.login({ email: "niemand@example.ch", password: PASSWORD }),
+      cms.auth.login({ email: "chefin@example.ch", password: "falsches-passwort-123" }),
+    ]);
+    for (const result of [unknown, wrong]) {
+      expect(result.status).toBe("rejected");
+      expect(result.status === "rejected" ? (result.reason as Error).message : "").toBe("E-Mail oder Passwort ist falsch.");
+    }
   });
 
   it("begrenzt Anmeldeversuche pro E-Mail und protokolliert sie", async () => {

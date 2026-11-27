@@ -4,6 +4,7 @@
  *
  *   pnpm --filter lollis import:wordpress            (DATABASE_URL, Medienspeicher wie die App)
  *   pnpm --filter lollis import:wordpress --probe    (nur lesen und zusammenfassen, nichts speichern)
+ *   pnpm --filter lollis import:wordpress --ab-seiten (nach einem Abbruch: Profile usw. sind da, nur Seiten und Weiterleitungen)
  *
  * Läuft nur in eine leere Datenbank (ohne Profile). Alles geht über die öffentliche Schnittstelle
  * des Kerns (cms.system), also mit derselben Validierung wie in der Verwaltung.
@@ -14,7 +15,9 @@ import type { RichTextDocument } from "@einsdrei/cms";
 import { cms } from "../src/cms";
 
 const SOURCE = "https://lollis.ch";
-const probe = process.argv.includes("--probe");
+const resumePages = process.argv.includes("--ab-seiten");
+// Beim Fortsetzen werden die früheren Schritte nur gelesen (für Einleitungen und alte Adressen), nicht gespeichert.
+let probe = process.argv.includes("--probe") || resumePages;
 
 // ───────────── HTML-Hilfen ─────────────
 
@@ -143,8 +146,12 @@ async function folder(name: string): Promise<string> {
   return created.id;
 }
 
-/** Lädt ein Bild der alten Seite einmal in die Mediathek. */
-async function image(url: string, alt: string, folderName: string): Promise<string> {
+/**
+ * Lädt ein Bild der alten Seite einmal in die Mediathek. Gibt es schon ein Bild mit diesem
+ * Dateinamen (z. B. nach einem abgebrochenen Lauf), wird es wiederverwendet.
+ * `null`, wenn die alte Seite das Bild nicht mehr hat (HTTP 404).
+ */
+async function image(url: string, alt: string, folderName: string): Promise<string | null> {
   const known = uploaded.get(url);
   if (known) {
     return known;
@@ -153,13 +160,23 @@ async function image(url: string, alt: string, folderName: string): Promise<stri
     uploaded.set(url, url);
     return url;
   }
+  const filename = decodeURIComponent(url.split("/").pop() ?? "bild.jpg");
+  const existing = (await cms.system.media.find({ search: filename, limit: 20 })).docs.find((item) => item.filename === filename);
+  if (existing) {
+    uploaded.set(url, existing.id);
+    return existing.id;
+  }
   const response = await fetch(url, { headers: { "user-agent": "EinsDrei-Import" } });
+  if (response.status === 404) {
+    process.stdout.write(`\n  Fehlt auf der alten Seite (übersprungen): ${url}\n`);
+    return null;
+  }
   if (!response.ok) {
     throw new Error(`${url}: HTTP ${String(response.status)}`);
   }
   const item = await cms.system.media.upload({
     file: new Uint8Array(await response.arrayBuffer()),
-    filename: decodeURIComponent(url.split("/").pop() ?? "bild.jpg"),
+    filename,
     alt,
     folderId: await folder(folderName),
   });
@@ -278,10 +295,17 @@ async function importProfiles(usedSlugs: Set<string>): Promise<ImportedProfile[]
       process.stdout.write(`\n  ${name}: ohne Bilder übersprungen (${url})\n`);
       continue;
     }
-    const portrait = await image(portraitUrl, `${name}, Porträt`, "Profile");
+    const portrait = (await image(portraitUrl, `${name}, Porträt`, "Profile")) ?? (gallery[1] ? await image(gallery[1], `${name}, Porträt`, "Profile") : null);
+    if (!portrait) {
+      process.stdout.write(`\n  ${name}: Hauptbild fehlt, übersprungen (${url})\n`);
+      continue;
+    }
     const galleryIds: { image: string }[] = [];
     for (const [index, galleryUrl] of gallery.entries()) {
-      galleryIds.push({ image: await image(galleryUrl, `${name}, Foto ${String(index + 1)}`, "Profile") });
+      const id = await image(galleryUrl, `${name}, Foto ${String(index + 1)}`, "Profile");
+      if (id) {
+        galleryIds.push({ image: id });
+      }
     }
     result.push({ oldPath: path, slug, name, status, images: gallery.length });
     if (probe) {
@@ -433,18 +457,27 @@ async function importPages(ctx: { faqIntro: string; jobsIntro: RichTextDocument;
     }
     return line;
   };
-  const heroUrl = imageUrls(ctx.startHtml).find((url) => url.includes("new-main-bckgnd2"));
   const roomsUrl = imageUrls(ctx.startHtml).find((url) => url.endsWith("/2023/02/006.jpeg"));
   const ambienteUrls = imageUrls(contentArea(await page("/ambiente/")));
+  // Stimmungsbild: das warm beleuchtete Dachzimmer aus dem Ambiente (passt zur Leitidee «Bar bei Nacht»).
+  // Das bisherige Titelbild der Startseite kommt zusätzlich in die Mediathek und lässt sich dort wählen.
+  const heroUrl = ambienteUrls.find((url) => url.endsWith("/2025/03/007.jpg"));
+  const oldHeroUrl = imageUrls(ctx.startHtml).find((url) => url.endsWith("/Main-page.png"));
   if (!heroUrl || !roomsUrl || ambienteUrls.length === 0) {
     throw new Error("Startseite/Ambiente: Bilder nicht gefunden.");
   }
   const ambiente: { image: string }[] = [];
   for (const [index, url] of ambienteUrls.entries()) {
-    ambiente.push({ image: await image(url, `Ambiente bei Lollis, Bild ${String(index + 1)}`, "Ambiente") });
+    const id = await image(url, `Ambiente bei Lollis, Bild ${String(index + 1)}`, "Ambiente");
+    if (id) {
+      ambiente.push({ image: id });
+    }
   }
-  const hero = await image(heroUrl, "Stimmungsvoll beleuchteter Raum bei Lollis", "Seiten");
+  const hero = await image(heroUrl, "Dachzimmer mit Holzbalken, rotem Bett und warmem Licht", "Ambiente");
   const rooms = await image(roomsUrl, "Eines der Zimmer bei Lollis", "Ambiente");
+  if (oldHeroUrl) {
+    await image(oldHeroUrl, "Silhouette einer Frau im Gegenlicht (bisheriges Titelbild der Startseite)", "Seiten");
+  }
 
   const welcome = start.indexOf("Willkommen bei Lollis");
   const startPage = {
@@ -581,10 +614,13 @@ async function importRedirects(profiles: ImportedProfile[]): Promise<number> {
 }
 
 async function main(): Promise<void> {
+  if (resumePages && (await cms.system.collections.pages.count({ trash: "include" })) > 0) {
+    throw new Error("Es gibt bereits Seiten – Fortsetzen ist nur nach einem Abbruch vor den Seiten möglich.");
+  }
   if (!probe && (await cms.system.collections.profiles.count({ trash: "include" })) > 0) {
     throw new Error("Es gibt bereits Profile – der Import läuft nur einmal in eine leere Datenbank.");
   }
-  process.stdout.write(probe ? "Probelauf: es wird nichts gespeichert.\n" : "Import von lollis.ch …\n");
+  process.stdout.write(resumePages ? "Fortsetzen ab den Seiten …\n" : probe ? "Probelauf: es wird nichts gespeichert.\n" : "Import von lollis.ch …\n");
   const startHtml = await page("/");
   const prices = await importServices();
   const faqIntro = await importFaqs();
@@ -597,6 +633,9 @@ async function main(): Promise<void> {
     `\n  Profile: ${String(profiles.length)} (diese Woche ${String(profiles.filter((p) => p.status === "current").length)}, demnächst ${String(profiles.filter((p) => p.status === "upcoming").length)}, als Entwurf ${String(profiles.filter((p) => p.status === "inactive").length)}), Bilder: ${String(profiles.reduce((sum, p) => sum + p.images, 0))}\n`,
   );
   process.stdout.write("  Seiten ");
+  if (resumePages) {
+    probe = false;
+  }
   await importPages({ faqIntro, jobsIntro, startHtml });
   const redirects = await importRedirects(profiles);
   process.stdout.write(`  Weiterleitungen: ${String(redirects)}\n  Bilder in der Mediathek: ${String(uploaded.size)}\nFertig.\n`);

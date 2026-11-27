@@ -173,10 +173,11 @@ function Gallery({ block, ctx }: { block: Of<"gallery">; ctx: Context }) {
         </div>
       ) : null}
       <ul className="l-gallery">
-        {block.images.map((item) =>
+        {block.images.map((item, index) =>
           item.image ? (
             <li key={item.id} className="l-gallery__item">
-              <Picture image={item.image} sizes="(min-width: 960px) 50vw, 100vw" className="l-gallery__image" />
+              {/* Jedes dritte Bild (ab dem ersten) läuft ab 768 px über die ganze Breite. */}
+              <Picture image={item.image} sizes={index % 3 === 0 ? "(min-width: 1280px) 1200px, 100vw" : "(min-width: 1280px) 600px, (min-width: 768px) 50vw, 100vw"} className="l-gallery__image" />
             </li>
           ) : null,
         )}
