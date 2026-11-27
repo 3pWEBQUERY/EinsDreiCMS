@@ -4,6 +4,7 @@
  *
  *   pnpm --filter lollis import:wordpress            (DATABASE_URL, Medienspeicher wie die App)
  *   pnpm --filter lollis import:wordpress --probe    (nur lesen und zusammenfassen, nichts speichern)
+ *   pnpm --filter lollis import:wordpress --falls-leer (nur, wenn noch nichts importiert ist; für den Deploy)
  *   pnpm --filter lollis import:wordpress --ab-seiten (nach einem Abbruch: Profile usw. sind da, nur Seiten und Weiterleitungen)
  *
  * Läuft nur in eine leere Datenbank (ohne Profile). Alles geht über die öffentliche Schnittstelle
@@ -616,6 +617,11 @@ async function importRedirects(profiles: ImportedProfile[]): Promise<number> {
 async function main(): Promise<void> {
   if (resumePages && (await cms.system.collections.pages.count({ trash: "include" })) > 0) {
     throw new Error("Es gibt bereits Seiten – Fortsetzen ist nur nach einem Abbruch vor den Seiten möglich.");
+  }
+  if (!probe && process.argv.includes("--falls-leer") && (await cms.system.collections.profiles.count({ trash: "include" })) > 0) {
+    // Für den Deploy: Ist schon importiert, gibt es nichts zu tun.
+    process.stdout.write("Import übersprungen: Es gibt bereits Inhalte.\n");
+    return;
   }
   if (!probe && (await cms.system.collections.profiles.count({ trash: "include" })) > 0) {
     throw new Error("Es gibt bereits Profile – der Import läuft nur einmal in eine leere Datenbank.");
