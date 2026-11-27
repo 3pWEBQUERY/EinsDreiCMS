@@ -30,7 +30,11 @@ pnpm test                     # Tests gegen echte Postgres-Instanz (TEST_DATABAS
 pnpm build                    # Pakete nach dist/ (vor typecheck nötig; pnpm check macht das)
 pnpm --filter lollis e2e      # Browser-Tests (baut die App, Port 3100, Datenbank lollis_e2e)
 pnpm --filter lollis dev      # App lokal (braucht apps/lollis/.env.local, siehe .env.example)
+pnpm release 1.0.1            # neue Version aller Pakete setzen; Push veröffentlicht über .github/workflows/release.yml
+node packages/create-einsdrei/dist/index.js projects/<name> --name "Name"   # neues Projekt (veröffentlicht: pnpm dlx @3pwebquery/create-einsdrei)
 ```
+
+Pakete heissen veröffentlicht `@3pwebquery/einsdrei-*` (GitHub Packages), im Code `@einsdrei/*` (Alias). Filter im Arbeitsbereich: `pnpm --filter @3pwebquery/einsdrei-cms build`.
 
 Im Projekt (ab Etappe 3: `apps/lollis`):
 
@@ -76,7 +80,11 @@ packages/
     src/mark.ts           createMarker(on): Markierungen data-ed-* (für Besucher leer)
     src/server.tsx        getEditorUser(cms), EditorMount (Server) – lädt den Editor nur für Bearbeitende
     src/client/           Editor (Leiste, Bearbeiten an Ort und Stelle, Seitenleiste), DocStore (Sichern, Konflikte)
-  cms-module-*/           Module (Etappe 6)
+  cms-module-forms/       Modul Formulare (Formulare, Anfragen, Spam-Schutz, E-Mail)
+  cms-module-blog/        Modul Blog (Beiträge, Kategorien, Abfragen)
+  create-einsdrei/        Projekt-Generator (template/ = Vorlage eines neuen Projekts)
+projects/
+  beispiel/               mit create-einsdrei erzeugtes Projekt (Pakete per Version, nicht aus dem Arbeitsbereich)
 apps/
   lollis/                 Kundenprojekt: Konfiguration, Einbindung, Blöcke, Design
     einsdrei.config.ts    Inhaltsmodell
@@ -91,7 +99,7 @@ apps/
 docs/                     PRD, Entscheide, Design, Bauberichte
 ```
 
-Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
+Pakete werden erst angelegt, wenn sie gebraucht werden (keine leeren Hüllen).
 
 ## Regeln
 
@@ -100,6 +108,7 @@ Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
 - **Jede Etappe endet mit:** Typprüfung ohne Fehler, Lint ohne Fehler, Tests grün. Datenbanktests gegen echte Postgres-Instanz, nie gegen Mocks. Ab Etappe 4 zusätzlich Playwright.
 - **Schemaänderungen nur über erzeugte, eingecheckte SQL-Migrationen.** Ausgeführte Migrationen nie ändern.
 - **Rechte und Validierung immer serverseitig.** Der Browser entscheidet nie.
+- **Module** mit `defineModule` (Inhaltstypen, Endpunkte, Hooks); Schnittstelle Version 1, brechende Änderungen nur mit Hauptversion. Pakete immer gemeinsam versionieren (`pnpm release`).
 - **Projekte und Module nur über die öffentliche Schnittstelle** (`@einsdrei/cms` → `src/index.ts`), nie über interne Dateien.
 - **Aktuelle Versionen und Doku prüfen**, bevor eine Bibliothek eingesetzt wird; nicht aus dem Gedächtnis.
 - **Baubericht** am Ende jeder Etappe: `docs/berichte/etappe-N.md` (was gebaut, Start/Prüfung, erfüllte Abnahmekriterien mit Testnamen, Offenes).
@@ -114,7 +123,7 @@ Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
 - **Zwischenspeicher:** Daten für Besucher nur über `cached(…)` in `src/site/data.ts` lesen; der Schlüssel enthält den Änderungsstand (`cms.contentVersions()`). Bearbeitende lesen nie aus dem Zwischenspeicher.
 - **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).
 - **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.
-- Code privat, keine Veröffentlichung auf npm. Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).
+- Code privat, keine Veröffentlichung auf npm (Pakete nur privat in GitHub Packages). Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).
 
 ## Datenmodell (Kurzfassung)
 

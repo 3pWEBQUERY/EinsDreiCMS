@@ -2,6 +2,19 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 6: Paketierung, Module, Projekt-Generator
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Paketquelle | GitHub Packages (privat). Veröffentlicht unter `@3pwebquery/einsdrei-*`, weil GitHub den Namen des Kontos als Scope verlangt; im Code bleibt `@einsdrei/*` (pnpm-Alias `npm:@3pwebquery/einsdrei-cms@^1.0.0`). | Antwort Alexander; keine Veröffentlichung auf npm. Projekte und Module importieren unverändert `@einsdrei/cms`. |
+| Versionen | Alle Pakete gemeinsam (Kern, Verwaltung, Editor, Module, Generator), semantische Versionierung ab 1.0.0. `pnpm release <version>` setzt die Version, der Workflow `release.yml` prüft (Build, Typen, Lint, Tests) und veröffentlicht nur neue Versionen; danach baut er ein neues Projekt aus den veröffentlichten Paketen. | Ein Kern-Update ist ein Versionssprung (PRD); keine Mischstände zwischen Paketen. |
+| Modul-Schnittstelle (Version 1) | `defineModule({ name, collections, globals, routes, hooks })`, eingetragen in `defineConfig({ modules })`. Inhaltstypen der Module entstehen über die Migrationen des Projekts. Endpunkte unter `/api/v1/modules/<name>/…` mit Begrenzung und JSON-Körper; Hook `afterChange`; E-Mail über `cms.mailer`. Brechende Änderungen nur mit einer Hauptversion. | Entstanden aus dem, was Blog und Formulare brauchen (PRD). Eigene Feldtypen und Ansichten in der Verwaltung braucht noch kein Modul; sie kommen dazu, wenn ein Modul sie braucht. |
+| Module in einsprachigen Projekten | Übersetzbare Felder eines Moduls gelten ohne Mehrsprachigkeit im Projekt als einsprachig. | Ein Modul soll in jedem Projekt laufen. |
+| Modul Formulare | Formulare im CMS (Felder, Texte, Empfänger), Eingänge als «Anfragen» (nur das Team liest, Anlegen nur über das Formular). Prüfung auf dem Server mit Meldungen in der Sprache der Seite; Spam-Schutz ohne fremde Dienste (verstecktes Feld, Mindestzeit 3 s, 5 Anfragen pro Adresse und 10 Minuten). E-Mail an die Empfänger, sobald SMTP eingerichtet ist. | Antwort Alexander: «Erst ohne Versand». Keine Daten an Dritte (Captcha-Dienste). |
+| Modul Blog | Beiträge (Titel, Adresse, Datum, Kategorie, Titelbild, Kurztext, Text), Kategorien; Beiträge mit Datum in der Zukunft erscheinen erst an diesem Tag. Darstellung im Projekt. | Antwort Alexander: Blog auf lollis.ch. |
+| Neues Projekt | `create-einsdrei <ordner> --name "…"` legt ein eigenständiges Projekt an (Seiten aus Blöcken, Blog, Verwaltung, Live-Editor, Schnittstelle, Design-Tokens hell/dunkel). Für die Abnahme unter `projects/beispiel` in diesem Repository, mit Paketen per Version (nicht aus dem Arbeitsbereich). | Antwort Alexander: «Ordner im selben Repository». |
+| Änderungsstand | Kennzeichen aus Zähler **und** Zeitpunkt der letzten Änderung. | Nach einer neu angelegten Datenbank (Tests) oder einer zurückgespielten Sicherung beginnen Zähler von vorn; der Zeitpunkt macht den Schlüssel eindeutig. |
+
 ## 27.11.2026 – Etappe 5: Mehrsprachigkeit, SEO, Zwischenspeicher
 
 | Thema | Entscheid | Begründung |
