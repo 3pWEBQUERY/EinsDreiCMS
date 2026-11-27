@@ -43,10 +43,12 @@ function operandSchema(definition: Field): z.ZodType {
     case "checkbox":
       return z.boolean();
     case "relationship":
+    case "image":
       return z.uuid();
     case "richText":
     case "group":
     case "list":
+    case "blocks":
       return z.never();
   }
 }

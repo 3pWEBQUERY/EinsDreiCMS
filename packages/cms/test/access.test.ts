@@ -70,12 +70,16 @@ describe("Rechte im Datenzugriff", () => {
     expect((await cms.system.collections.pages.findById(draft.id))?.status).toBe("draft");
   });
 
-  it("Redakteur kann einen veröffentlichten Eintrag weder ändern noch zurückziehen", async () => {
+  it("Redakteur ändert einen veröffentlichten Eintrag nur als Entwurf und kann ihn nicht zurückziehen", async () => {
     const live = await cms.as(admin).collections.pages.create({ data: { title: "Live" }, status: "published" });
     const pagesAsEditor = cms.as(editor).collections.pages;
-    await expect(pagesAsEditor.update({ id: live.id, data: { title: "Geändert" } })).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(pagesAsEditor.update({ id: live.id, data: {}, status: "draft" })).rejects.toBeInstanceOf(ForbiddenError);
+    const changed = await pagesAsEditor.update({ id: live.id, data: { title: "Geändert" } });
+    expect(changed).toMatchObject({ status: "published", hasDraft: true, title: "Geändert" });
+    await expect(pagesAsEditor.update({ id: live.id, data: {}, status: "published" })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(pagesAsEditor.unpublish(live.id)).rejects.toBeInstanceOf(ForbiddenError);
+    // Sichtbar bleibt der veröffentlichte Stand.
     expect((await cms.system.collections.pages.findById(live.id))?.title).toBe("Live");
+    expect((await cms.system.collections.pages.findById(live.id, { draft: true }))?.title).toBe("Geändert");
   });
 
   it("Administrator darf veröffentlichen und löschen, Redakteur nicht löschen", async () => {

@@ -86,6 +86,38 @@ export interface ListField<F extends Fields = Fields> extends BaseField {
   readonly maxRows?: number;
 }
 
+export interface ImageField extends BaseField {
+  readonly type: "image";
+  /**
+   * Beim endgültigen Löschen des Eintrags auch das Bild löschen – aus der Mediathek,
+   * aus allen Entwürfen und Versionen und aus dem Speicher (z. B. Fotos von Personen).
+   */
+  readonly deleteWithEntry?: boolean;
+}
+
+/** Umwandlung gespeicherter Blockdaten von einer Version zur nächsten. */
+export type BlockMigration = (data: Readonly<Record<string, unknown>>) => Record<string, unknown>;
+
+export interface BlockConfig<S extends string = string, F extends Fields = Fields> {
+  readonly slug: S;
+  readonly label?: string;
+  /** Version der Felddefinition. Bei jeder Änderung erhöhen und eine Umwandlung mitgeben. */
+  readonly version: number;
+  readonly fields: F;
+  /**
+   * Umwandlungen alter Blockdaten: Schlüssel ist die Version, aus der umgewandelt wird
+   * (`1` wandelt Version 1 in Version 2 um). Sie laufen beim Lesen und beim Speichern.
+   */
+  readonly migrations?: Readonly<Record<number, BlockMigration>>;
+}
+
+export interface BlocksField<B extends BlockConfig = BlockConfig> extends BaseField {
+  readonly type: "blocks";
+  readonly blocks: readonly B[];
+  readonly minBlocks?: number;
+  readonly maxBlocks?: number;
+}
+
 export type Field =
   | TextField
   | RichTextField
@@ -95,7 +127,9 @@ export type Field =
   | CheckboxField
   | RelationshipField
   | GroupField
-  | ListField;
+  | ListField
+  | ImageField
+  | BlocksField;
 
 export type FieldType = Field["type"];
 
@@ -143,7 +177,19 @@ export const field = {
   ): { readonly type: "list"; readonly fields: F } & O {
     return { ...options, type: "list" };
   },
+  image<const O extends Opts<ImageField>>(options?: O): { readonly type: "image" } & O {
+    return { ...(options ?? ({} as O)), type: "image" };
+  },
+  /** Blockbereich: geordnete Liste von Blöcken, gespeichert als JSONB. */
+  blocks<const B extends BlockConfig, const O extends Omit<Opts<BlocksField<B>>, "blocks">>(
+    options: O & { readonly blocks: readonly B[] },
+  ): { readonly type: "blocks"; readonly blocks: readonly B[] } & O {
+    return { ...options, type: "blocks" };
+  },
 } as const;
+
+/** Namen, die innerhalb eines Blocks für das System reserviert sind. */
+export const RESERVED_BLOCK_FIELDS: ReadonlySet<string> = new Set(["id", "type", "version"]);
 
 /** Wert einer Auswahl-Option (Option als String oder als Objekt). */
 export function optionValue(option: string | SelectOption): string {

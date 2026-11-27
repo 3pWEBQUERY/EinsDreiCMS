@@ -6,6 +6,8 @@ import type { CmsConfig, CollectionConfig, GlobalConfig } from "../config/define
 import { buildDrizzleTables, type DynamicTable } from "../db/tables.js";
 import { CmsError } from "../errors.js";
 import type { Mailer } from "../mail/mailer.js";
+import { MediaService, type MediaApi } from "../media/service.js";
+import type { MediaStorage, StoredFile } from "../media/storage.js";
 import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
@@ -25,6 +27,8 @@ export type GlobalsApi<G extends readonly GlobalConfig[]> = {
 export interface ScopedCms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]> {
   collections: CollectionsApi<C>;
   globals: GlobalsApi<G>;
+  /** Mediathek. */
+  media: MediaApi;
 }
 
 export interface Cms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]> {
@@ -35,6 +39,12 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   as(user: AuthUser | null): ScopedCms<C, G>;
   /** Rechte eines Benutzers pro Inhaltstyp und Einzeleintrag (für Oberflächen: nur zeigen, was erlaubt ist). */
   permissions(user: AuthUser | null): Record<string, EntityPermissions>;
+  /** Rechte in der Mediathek. */
+  mediaPermissions(user: AuthUser | null): MediaPermissions;
+  /** Höchstgrösse einer hochgeladenen Datei in Bytes. */
+  readonly mediaUploadLimit: number;
+  /** Mediendatei für die Auslieferung; `null`, wenn es sie nicht gibt. */
+  readMediaFile(key: string): Promise<StoredFile | null>;
   /** Anmeldung, Benutzer, Sitzungen, Token. */
   readonly auth: AuthService;
   /** Drizzle-Datenbank für eigene Abfragen in Projekten und Modulen. */
@@ -55,6 +65,22 @@ export interface EntityPermissions {
   delete: boolean;
 }
 
+export interface MediaPermissions {
+  read: boolean;
+  create: boolean;
+  update: boolean;
+  delete: boolean;
+}
+
+export interface CreateCmsMediaOptions {
+  /** Speicher für Bilder (lokal oder S3-kompatibler Bucket). */
+  storage: MediaStorage;
+  /** Pfad, unter dem Dateien ausgeliefert werden. Standard: `/api/v1/files` (REST-Schnittstelle). */
+  publicPath?: string;
+  /** Höchstgrösse einer Datei in Bytes. Standard: 20 MB. */
+  maxUploadBytes?: number;
+}
+
 export interface CreateCmsOptions {
   /** Bestehender Pool (z. B. geteilt mit dem Projekt). */
   pool?: pg.Pool;
@@ -71,6 +97,8 @@ export interface CreateCmsOptions {
   siteName: string;
   /** E-Mail-Versand (SMTP, oder Postausgang in Entwicklung und Tests). */
   mailer: Mailer;
+  /** Mediathek. Ohne Speicher lassen sich keine Bilder hochladen. */
+  media?: CreateCmsMediaOptions;
   /** Fehler einer ruhenden Datenbankverbindung (z. B. Neustart der Datenbank) melden. */
   onDatabaseError?: (error: Error) => void;
 }
@@ -91,7 +119,16 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
   }
   const db = drizzle({ client: pool });
   const tableMap = buildDrizzleTables(config.model.schema);
-  const context: CmsContext = { db, tables: createTables(tableMap), localization: config.localization };
+  const tables = createTables(tableMap);
+  const media = new MediaService({
+    db,
+    tables,
+    config,
+    storage: options.media?.storage,
+    publicPath: options.media?.publicPath ?? "/api/v1/files",
+    maxUploadBytes: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
+  });
+  const context: CmsContext = { db, tables, localization: config.localization, media };
   const entityContexts = [...config.model.entities.values()].map((entity) => new EntityContext(context, entity));
 
   const scoped = (actor: Actor): ScopedCms<C, G> => {
@@ -107,6 +144,7 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     return {
       collections: collections as unknown as CollectionsApi<C>,
       globals: globals as unknown as GlobalsApi<G>,
+      media: media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }),
     };
   };
 
@@ -140,6 +178,17 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
       }
       return result;
     },
+    mediaPermissions(user) {
+      const actor = { kind: "user", user } as const;
+      return {
+        read: media.can(actor, "read"),
+        create: media.configured && media.can(actor, "create"),
+        update: media.can(actor, "update"),
+        delete: media.can(actor, "delete"),
+      };
+    },
+    readMediaFile: (key) => media.getFile(key),
+    mediaUploadLimit: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
     auth,
     db,
     tables: tableMap,

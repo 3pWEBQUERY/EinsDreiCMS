@@ -69,3 +69,19 @@ export const DEFAULT_ACCESS: Required<CollectionAccess> = {
   publish: ({ user }) => hasRole(user, ADMIN_ROLE),
   delete: ({ user }) => hasRole(user, ADMIN_ROLE),
 };
+
+export interface MediaAccess {
+  /** Mediathek in der Verwaltung durchsuchen. Die Bilddateien selbst sind öffentlich abrufbar. */
+  readonly read?: Access;
+  readonly create?: Access;
+  /** Alternativtext, Fokuspunkt, Ordner, Ordner verwalten. */
+  readonly update?: Access;
+  readonly delete?: Access;
+}
+
+export const DEFAULT_MEDIA_ACCESS: Required<MediaAccess> = {
+  read: ({ user }) => hasRole(user, ADMIN_ROLE, EDITOR_ROLE),
+  create: ({ user }) => hasRole(user, ADMIN_ROLE, EDITOR_ROLE),
+  update: ({ user }) => hasRole(user, ADMIN_ROLE, EDITOR_ROLE),
+  delete: ({ user }) => hasRole(user, ADMIN_ROLE),
+};

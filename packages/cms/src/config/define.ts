@@ -1,12 +1,14 @@
 import {
   BUILT_IN_ROLES,
   type CollectionAccess,
+  DEFAULT_MEDIA_ACCESS,
   type GlobalAccess,
+  type MediaAccess,
   type RoleConfig,
 } from "../auth/access.js";
 import { ConfigError } from "../errors.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
-import { optionValue, type Field, type Fields } from "./fields.js";
+import { optionValue, RESERVED_BLOCK_FIELDS, type BlockConfig, type BlocksField, type Field, type Fields } from "./fields.js";
 
 export interface CollectionLabels {
   readonly singular: string;
@@ -67,6 +69,11 @@ export interface AuthConfig {
   readonly session?: { readonly idleHours?: number; readonly maxDays?: number };
 }
 
+export interface MediaConfig {
+  /** Rechte in der Mediathek. Standard: Administratoren und Redakteure laden hoch und bearbeiten, nur Administratoren löschen. */
+  readonly access?: MediaAccess;
+}
+
 export interface CmsConfigInput<
   C extends readonly CollectionConfig[] = readonly CollectionConfig[],
   G extends readonly GlobalConfig[] = readonly GlobalConfig[],
@@ -75,6 +82,7 @@ export interface CmsConfigInput<
   readonly globals?: G;
   readonly localization?: LocalizationConfig;
   readonly auth?: AuthConfig;
+  readonly media?: MediaConfig;
 }
 
 export interface CmsConfig<
@@ -87,6 +95,7 @@ export interface CmsConfig<
   /** Alle Rollen des Projekts (eingebaute und eigene). */
   readonly roles: Readonly<Record<string, RoleConfig>>;
   readonly session: { readonly idleHours: number; readonly maxDays: number };
+  readonly media: { readonly access: Required<MediaAccess> };
   /** Abgeleitetes Datenbankmodell (Tabellen, Spalten, Speicherplan pro Feld). */
   readonly model: BuiltModel;
 }
@@ -95,6 +104,16 @@ export function defineCollection<const Slug extends string, const F extends Fiel
   config: Omit<CollectionConfig<Slug, F>, "kind" | "admin"> & { readonly admin?: CollectionAdmin<Extract<keyof F, string>> },
 ): CollectionConfig<Slug, F> {
   return { ...config, kind: "collection" };
+}
+
+/**
+ * Block: Felddefinition plus Versionsnummer. Die React-Komponente dazu liegt im Projekt.
+ * Ändert sich die Definition, steigt `version`, und `migrations` wandelt alte Daten um.
+ */
+export function defineBlock<const Slug extends string, const F extends Fields>(
+  config: Omit<BlockConfig<Slug, F>, "version"> & { readonly version?: number },
+): BlockConfig<Slug, F> {
+  return { ...config, version: config.version ?? 1 };
 }
 
 export function defineGlobal<const Slug extends string, const F extends Fields>(
@@ -127,6 +146,7 @@ export function defineConfig<
     localization: input.localization,
     roles,
     session,
+    media: { access: { ...DEFAULT_MEDIA_ACCESS, ...input.media?.access } },
     model,
   };
 }
@@ -217,7 +237,7 @@ function validateAdmin(collection: CollectionConfig): void {
   }
   for (const column of columns ?? []) {
     const definition = collection.fields[column];
-    if (!definition || definition.type === "group" || definition.type === "list" || definition.type === "richText") {
+    if (!definition || ["group", "list", "richText", "blocks", "image"].includes(definition.type)) {
       throw new ConfigError(`Inhaltstyp «${collection.slug}»: Spalte «${column}» muss ein einfaches Feld auf oberster Ebene sein.`);
     }
   }
@@ -232,6 +252,8 @@ interface FieldContext {
   owner: string;
   pathPrefix: string;
   insideList: boolean;
+  /** Felder eines Blocks: liegen als JSON vor, ohne eigene Spalten. */
+  insideBlock?: boolean;
   collectionSlugs: ReadonlySet<string>;
   localization: LocalizationConfig | undefined;
 }
@@ -242,14 +264,28 @@ function validateFields(fields: Fields, ctx: FieldContext): void {
     if (!FIELD_NAME_PATTERN.test(name)) {
       throw new ConfigError(`Feld «${path}»: Name muss in camelCase sein (Buchstaben und Ziffern, Beginn mit Kleinbuchstabe).`);
     }
-    if (RESERVED_FIELD_NAMES.has(name)) {
+    if (RESERVED_FIELD_NAMES.has(name) && !ctx.insideBlock) {
       throw new ConfigError(`Feld «${path}»: Der Name «${name}» ist für Systemspalten reserviert.`);
+    }
+    if (ctx.insideBlock && RESERVED_BLOCK_FIELDS.has(name)) {
+      throw new ConfigError(`Feld «${path}»: Der Name «${name}» ist in Blöcken reserviert.`);
     }
     validateField(definition, path, ctx);
   }
 }
 
 function validateField(definition: Field, path: string, ctx: FieldContext): void {
+  if (ctx.insideBlock) {
+    if (definition.localized) {
+      throw new ConfigError(`Feld «${path}»: Felder in Blöcken sind nicht einzeln übersetzbar; markiere den Blockbereich als übersetzbar.`);
+    }
+    if (("unique" in definition && definition.unique) || ("index" in definition && definition.index)) {
+      throw new ConfigError(`Feld «${path}»: «unique» und «index» sind in Blöcken nicht möglich.`);
+    }
+    if (definition.type === "blocks") {
+      throw new ConfigError(`Feld «${path}»: Blockbereiche lassen sich nicht in Blöcke verschachteln.`);
+    }
+  }
   if (definition.localized) {
     if (!ctx.localization) {
       throw new ConfigError(
@@ -334,10 +370,55 @@ function validateField(definition: Field, path: string, ctx: FieldContext): void
         insideList: true,
       });
       return;
+    case "blocks":
+      validateBlocks(definition, path, ctx);
+      return;
+    case "image":
+      if (definition.deleteWithEntry && ctx.insideBlock) {
+        throw new ConfigError(`Feld «${path}»: «deleteWithEntry» ist in Blöcken nicht möglich.`);
+      }
+      return;
     case "richText":
     case "date":
     case "checkbox":
       return;
+  }
+}
+
+const BLOCK_SLUG_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
+
+function validateBlocks(definition: BlocksField, path: string, ctx: FieldContext): void {
+  if (definition.blocks.length === 0) {
+    throw new ConfigError(`Feld «${path}»: Blockbereich braucht mindestens einen Block.`);
+  }
+  checkRange(path, definition.minBlocks, definition.maxBlocks, "minBlocks", "maxBlocks");
+  const slugs = new Set<string>();
+  for (const block of definition.blocks) {
+    const where = `Feld «${path}», Block «${block.slug}»`;
+    if (!BLOCK_SLUG_PATTERN.test(block.slug)) {
+      throw new ConfigError(`${where}: Slug in camelCase (z. B. «hero» oder «textColumns»).`);
+    }
+    if (slugs.has(block.slug)) {
+      throw new ConfigError(`${where}: Slug ist im Blockbereich doppelt vergeben.`);
+    }
+    slugs.add(block.slug);
+    if (!Number.isInteger(block.version) || block.version < 1) {
+      throw new ConfigError(`${where}: version muss eine ganze Zahl ab 1 sein.`);
+    }
+    for (let from = 1; from < block.version; from++) {
+      if (typeof block.migrations?.[from] !== "function") {
+        throw new ConfigError(`${where}: Umwandlung von Version ${String(from)} nach ${String(from + 1)} fehlt (migrations[${String(from)}]).`);
+      }
+    }
+    if (Object.keys(block.fields).length === 0) {
+      throw new ConfigError(`${where}: Block hat keine Felder.`);
+    }
+    validateFields(block.fields, {
+      ...ctx,
+      pathPrefix: `${ctx.pathPrefix}${path.slice(path.lastIndexOf(".") + 1)}.${block.slug}.`,
+      insideList: false,
+      insideBlock: true,
+    });
   }
 }
 

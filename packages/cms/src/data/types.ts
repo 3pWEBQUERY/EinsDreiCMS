@@ -14,6 +14,11 @@ export interface SystemFields {
   updatedAt: Date;
   /** Zeitpunkt, an dem der Eintrag in den Papierkorb gelegt wurde. */
   deletedAt: Date | null;
+  /** Zuletzt veröffentlicht. */
+  publishedAt: Date | null;
+  /** Es gibt Änderungen, die noch nicht veröffentlicht sind (nur für Bearbeitende sichtbar). */
+  hasDraft: boolean;
+  draftUpdatedAt: Date | null;
 }
 
 /** Gelesener Eintrag. `Strict = true`: veröffentlicht, Pflichtfelder sind gesetzt. */
@@ -24,6 +29,10 @@ export interface GlobalSystemFields {
   /** `null`, solange der Einzeleintrag nie gespeichert wurde. */
   createdAt: Date | null;
   updatedAt: Date | null;
+  publishedAt: Date | null;
+  /** Es gibt Änderungen, die noch nicht veröffentlicht sind (nur für Bearbeitende sichtbar). */
+  hasDraft: boolean;
+  draftUpdatedAt: Date | null;
 }
 
 export type GlobalDoc<F extends Fields> = Simplify<GlobalSystemFields & OutputData<F>>;
@@ -109,6 +118,15 @@ export interface PaginatedDocs<D> {
 export interface FindByIdOptions extends LocaleOptions {
   /** Auch Einträge im Papierkorb liefern. */
   includeTrash?: boolean;
+  /** Arbeitsstand liefern (Entwurf, falls vorhanden). Nur für Bearbeitende; Besucher erhalten immer den veröffentlichten Stand. */
+  draft?: boolean;
+}
+
+export interface VersionInfo {
+  id: string;
+  number: number;
+  authorId: string | null;
+  createdAt: Date;
 }
 
 export interface CreateArgs<F extends Fields> {
@@ -123,6 +141,10 @@ export interface UpdateArgs<F extends Fields> {
   id: string;
   /** Teiländerung: nur angegebene Felder ändern sich; Listen werden als Ganzes ersetzt. */
   data: InputData<F>;
+  /**
+   * `published`: veröffentlichen (Recht «Veröffentlichen»).
+   * Sonst wird gespeichert, ohne zu veröffentlichen: bei veröffentlichten Einträgen als Entwurf daneben.
+   */
   status?: Status;
   locale?: string;
 }
@@ -147,8 +169,16 @@ export interface CollectionApi<F extends Fields> {
   delete(id: string): Promise<void>;
   /** Holt den Eintrag aus dem Papierkorb zurück. */
   restore(id: string): Promise<Doc<F>>;
-  /** Löscht einen Eintrag aus dem Papierkorb endgültig, samt Übersetzungen, Listen und Verknüpfungen. */
+  /** Löscht einen Eintrag aus dem Papierkorb endgültig, samt Übersetzungen, Listen, Verknüpfungen und Versionen. */
   purge(id: string): Promise<void>;
+  /** Nimmt einen veröffentlichten Eintrag von der Website. */
+  unpublish(id: string): Promise<Doc<F>>;
+  /** Verwirft den Entwurf eines veröffentlichten Eintrags. */
+  discardDraft(id: string): Promise<Doc<F>>;
+  /** Versionsverlauf, neueste zuerst. */
+  versions(id: string): Promise<VersionInfo[]>;
+  /** Holt eine frühere Version als Entwurf zurück. */
+  restoreVersion(id: string, versionId: string): Promise<Doc<F>>;
 }
 
 export interface GlobalUpdateArgs<F extends Fields> {
@@ -157,7 +187,18 @@ export interface GlobalUpdateArgs<F extends Fields> {
   locale?: string;
 }
 
+export interface GlobalGetOptions extends LocaleOptions {
+  /** Arbeitsstand liefern (Entwurf, falls vorhanden). Nur für Bearbeitende. */
+  draft?: boolean;
+}
+
 export interface GlobalApi<F extends Fields> {
-  get(options?: LocaleOptions): Promise<GlobalDoc<F>>;
+  get(options?: GlobalGetOptions): Promise<GlobalDoc<F>>;
   update(args: GlobalUpdateArgs<F>): Promise<GlobalDoc<F>>;
+  /** Verwirft den Entwurf. */
+  discardDraft(): Promise<GlobalDoc<F>>;
+  /** Versionsverlauf, neueste zuerst. */
+  versions(): Promise<VersionInfo[]>;
+  /** Holt eine frühere Version als Entwurf zurück. */
+  restoreVersion(versionId: string): Promise<GlobalDoc<F>>;
 }

@@ -85,11 +85,17 @@ describe("Abnahme Etappe 2: Redakteur ohne Veröffentlichungsrecht", () => {
     });
   });
 
-  it("Administrator veröffentlicht; danach kann der Redakteur den Eintrag nicht mehr ändern", async () => {
+  it("Administrator veröffentlicht; danach ändert der Redakteur nur noch einen Entwurf daneben", async () => {
     const published = await admin.request("PATCH", `/pages/${pageId}`, { data: {}, status: "published" });
     expect(published.status).toBe(200);
     expect(published.body).toMatchObject({ status: "published" });
-    expect((await editor.request("PATCH", `/pages/${pageId}`, { data: { title: "Heimlich" } })).status).toBe(403);
+    const changed = await editor.request("PATCH", `/pages/${pageId}`, { data: { title: "Heimlich" } });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({ status: "published", hasDraft: true });
+    expect((await editor.request("POST", `/pages/${pageId}/unpublish`)).status).toBe(403);
+    const live = await admin.request("GET", `/pages/${pageId}`);
+    expect(live.body).toMatchObject({ title: "Preise & Leistungen" });
+    expect((await admin.request("DELETE", `/pages/${pageId}/draft`)).status).toBe(200);
   });
 
   it("Besucher ohne Anmeldung lesen nur Veröffentlichtes und können nichts schreiben", async () => {

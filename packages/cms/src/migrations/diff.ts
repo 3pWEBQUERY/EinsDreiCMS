@@ -39,6 +39,33 @@ interface Phases {
   foreignKeys: string[];
 }
 
+/**
+ * Wird eine Haupttabelle umbenannt, folgen ihre abgeleiteten Tabellen (`<tabelle>_versions`,
+ * `<tabelle>_locales`, Listen und Verknüpfungen) mit, sofern es sie im neuen Stand mit
+ * gleicher Endung gibt und nichts anderes angegeben ist.
+ */
+function withDerivedRenames(
+  explicit: Readonly<Record<string, string>>,
+  prevTables: ReadonlyMap<string, unknown>,
+  nextTables: ReadonlyMap<string, unknown>,
+): Record<string, string> {
+  const result: Record<string, string> = { ...explicit };
+  const targets = new Set(Object.values(explicit));
+  for (const [from, to] of Object.entries(explicit)) {
+    for (const name of prevTables.keys()) {
+      if (!name.startsWith(`${from}_`) || name in result) {
+        continue;
+      }
+      const derived = `${to}${name.slice(from.length)}`;
+      if (nextTables.has(derived) && !nextTables.has(name) && !prevTables.has(derived) && !targets.has(derived)) {
+        result[name] = derived;
+        targets.add(derived);
+      }
+    }
+  }
+  return result;
+}
+
 export function diffSchemas(
   prev: SchemaModel | undefined,
   next: SchemaModel,
@@ -51,7 +78,7 @@ export function diffSchemas(
   const warnings: string[] = [];
 
   const tableRenames = new Map<string, string>(); // alt → neu
-  for (const [from, to] of Object.entries(hints.tables ?? {})) {
+  for (const [from, to] of Object.entries(withDerivedRenames(hints.tables ?? {}, prevTables, nextTables))) {
     if (!prevTables.has(from)) {
       throw new MigrationError(`Umbenennung: Tabelle «${from}» gibt es im bisherigen Stand nicht.`);
     }

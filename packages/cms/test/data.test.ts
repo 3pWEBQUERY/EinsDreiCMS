@@ -225,7 +225,16 @@ describe("Datenzugriff", () => {
 
   it("liest und schreibt Einzeleinträge (Globals) als genau eine Zeile", async () => {
     const empty = await cms.system.globals.contact.get();
-    expect(empty).toEqual({ status: "draft", createdAt: null, updatedAt: null, phone: null, hours: [] });
+    expect(empty).toEqual({
+      status: "draft",
+      createdAt: null,
+      updatedAt: null,
+      publishedAt: null,
+      hasDraft: false,
+      draftUpdatedAt: null,
+      phone: null,
+      hours: [],
+    });
 
     const saved = await cms.system.globals.contact.update({
       data: { phone: "+41 44 000 00 00", hours: [{ day: "Mo–Fr", from: "10:00", until: "22:00" }] },
@@ -236,7 +245,8 @@ describe("Datenzugriff", () => {
 
     const changed = await cms.system.globals.contact.update({ data: { phone: "+41 44 111 11 11" } });
     expect(changed.hours).toHaveLength(1);
-    expect(changed.status).toBe("published");
+    expect(changed).toMatchObject({ status: "published", hasDraft: true, phone: "+41 44 111 11 11" });
+    expect((await cms.system.globals.contact.get()).phone).toBe("+41 44 000 00 00");
     const rows = await database.pool.query("SELECT count(*)::int AS count FROM contact");
     expect(rows.rows[0]).toEqual({ count: 1 });
 

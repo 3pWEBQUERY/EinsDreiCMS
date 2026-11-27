@@ -49,6 +49,25 @@ function fieldSchema(definition: Field, mode: "output" | "input"): Schema {
       const id = { type: "string", format: "uuid", description: `ID eines Eintrags aus «${definition.to}»` };
       return definition.hasMany ? { type: "array", items: id, uniqueItems: true } : nullable(id);
     }
+    case "image":
+      return mode === "input"
+        ? nullable({ type: "string", format: "uuid", description: "ID eines Bilds aus der Mediathek" })
+        : nullable({ $ref: "#/components/schemas/MediaRef", ...description });
+    case "blocks":
+      return {
+        type: "array",
+        items: {
+          oneOf: definition.blocks.map((block) =>
+            objectSchema(block.fields, mode, {}, false, {
+              id: { type: "string", format: "uuid" },
+              type: { const: block.slug },
+              version: { type: "integer", const: block.version },
+            }),
+          ),
+        },
+        ...(definition.maxBlocks === undefined ? {} : { maxItems: definition.maxBlocks }),
+        ...description,
+      };
     case "group":
       return objectSchema(definition.fields, mode, description);
     case "list":
@@ -61,8 +80,8 @@ function fieldSchema(definition: Field, mode: "output" | "input"): Schema {
   }
 }
 
-function objectSchema(fields: Fields, mode: "output" | "input", extra: Schema, withId = false): Schema {
-  const properties: Record<string, Schema> = {};
+function objectSchema(fields: Fields, mode: "output" | "input", extra: Schema, withId = false, leading: Record<string, Schema> = {}): Schema {
+  const properties: Record<string, Schema> = { ...leading };
   if (withId) {
     properties.id = { type: "string", format: "uuid" };
   }
@@ -88,6 +107,37 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       description: "Tiptap-/ProseMirror-Dokument",
       properties: { type: { const: "doc" }, content: { type: "array", items: { type: "object" } } },
       required: ["type", "content"],
+    },
+    MediaRef: {
+      type: "object",
+      description: "Bild aus der Mediathek mit Bildgrössen (AVIF/WebP) und Fokuspunkt",
+      properties: {
+        id: { type: "string", format: "uuid" },
+        url: { type: "string" },
+        alt: { type: "string" },
+        width: { type: "integer" },
+        height: { type: "integer" },
+        mimeType: { type: "string" },
+        focalPoint: {
+          type: "object",
+          properties: { x: { type: "number", minimum: 0, maximum: 1 }, y: { type: "number", minimum: 0, maximum: 1 } },
+          required: ["x", "y"],
+        },
+        sources: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              format: { type: "string", enum: ["avif", "webp"] },
+              width: { type: "integer" },
+              height: { type: "integer" },
+              url: { type: "string" },
+            },
+            required: ["format", "width", "height", "url"],
+          },
+        },
+      },
+      required: ["id", "url", "alt", "width", "height", "mimeType", "focalPoint", "sources"],
     },
     Error: {
       type: "object",
@@ -123,6 +173,32 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       },
     },
   });
+  const draftParam = { name: "draft", in: "query", description: "Arbeitsstand mit Entwurf (nur Bearbeitende)", schema: { type: "boolean" } };
+  const draftProps = {
+    publishedAt: nullable({ type: "string", format: "date-time" }),
+    hasDraft: { type: "boolean", description: "Es gibt unveröffentlichte Änderungen" },
+    draftUpdatedAt: nullable({ type: "string", format: "date-time" }),
+  };
+  schemas.VersionList = {
+    type: "object",
+    properties: {
+      docs: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            id: { type: "string", format: "uuid" },
+            number: { type: "integer" },
+            authorId: nullable({ type: "string", format: "uuid" }),
+            createdAt: { type: "string", format: "date-time" },
+          },
+          required: ["id", "number", "authorId", "createdAt"],
+        },
+      },
+    },
+    required: ["docs"],
+  };
+  const versionIdParam = { name: "versionId", in: "path", required: true, schema: { type: "string", format: "uuid" } };
   const ok = (ref: string) => ({ description: "OK", content: { "application/json": { schema: { $ref: ref } } } });
   const errors = { "401": errorResponse, "403": errorResponse, "404": errorResponse, "422": errorResponse, "429": errorResponse };
 
@@ -136,6 +212,7 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
         createdAt: { type: "string", format: "date-time" },
         updatedAt: { type: "string", format: "date-time" },
         deletedAt: nullable({ type: "string", format: "date-time" }),
+        ...draftProps,
         ...(objectSchema(collection.fields, "output", {}).properties as Schema),
       },
     });
@@ -185,11 +262,12 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       get: {
         operationId: `get${name}`,
         tags: [label],
-        parameters: [idParam, ...localeParams, { name: "trash", in: "query", schema: { type: "string", enum: ["include"] } }],
+        parameters: [idParam, ...localeParams, draftParam, { name: "trash", in: "query", schema: { type: "string", enum: ["include"] } }],
         responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
       },
       patch: {
         operationId: `update${name}`,
+        summary: "Speichern; ohne status=published bleibt der veröffentlichte Stand sichtbar (Änderung als Entwurf)",
         tags: [label],
         parameters: [idParam],
         requestBody: writeBody(name),
@@ -206,8 +284,45 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
     paths[`/${collection.slug}/{id}/restore`] = {
       post: {
         operationId: `restore${name}`,
+        summary: "Aus dem Papierkorb zurückholen",
         tags: [label],
         parameters: [idParam],
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}/unpublish`] = {
+      post: {
+        operationId: `unpublish${name}`,
+        summary: "Von der Website nehmen",
+        tags: [label],
+        parameters: [idParam],
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}/draft`] = {
+      delete: {
+        operationId: `discard${name}Draft`,
+        summary: "Entwurf verwerfen",
+        tags: [label],
+        parameters: [idParam],
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}/versions`] = {
+      get: {
+        operationId: `list${name}Versions`,
+        summary: "Versionsverlauf, neueste zuerst",
+        tags: [label],
+        parameters: [idParam],
+        responses: { "200": ok("#/components/schemas/VersionList"), ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}/versions/{versionId}/restore`] = {
+      post: {
+        operationId: `restore${name}Version`,
+        summary: "Frühere Version als Entwurf zurückholen",
+        tags: [label],
+        parameters: [idParam, versionIdParam],
         responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
       },
     };
@@ -215,19 +330,53 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
 
   for (const global of config.globals) {
     const name = pascal(global.slug);
-    schemas[`${name}Global`] = objectSchema(global.fields, "output", {});
+    schemas[`${name}Global`] = objectSchema(global.fields, "output", {
+      properties: {
+        status,
+        createdAt: nullable({ type: "string", format: "date-time" }),
+        updatedAt: nullable({ type: "string", format: "date-time" }),
+        ...draftProps,
+        ...(objectSchema(global.fields, "output", {}).properties as Schema),
+      },
+    });
+    (schemas[`${name}Global`] as { required: string[] }).required = Object.keys(
+      (schemas[`${name}Global`] as { properties: Schema }).properties,
+    );
     schemas[`${name}Input`] = objectSchema(global.fields, "input", {});
     paths[`/globals/${global.slug}`] = {
       get: {
         operationId: `get${name}`,
         tags: ["Einzeleinträge"],
-        parameters: localeParams,
+        parameters: [...localeParams, draftParam],
         responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
       },
       patch: {
         operationId: `update${name}`,
         tags: ["Einzeleinträge"],
         requestBody: writeBody(name),
+        responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
+      },
+    };
+    paths[`/globals/${global.slug}/draft`] = {
+      delete: {
+        operationId: `discard${name}Draft`,
+        summary: "Entwurf verwerfen",
+        tags: ["Einzeleinträge"],
+        responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
+      },
+    };
+    paths[`/globals/${global.slug}/versions`] = {
+      get: {
+        operationId: `list${name}Versions`,
+        tags: ["Einzeleinträge"],
+        responses: { "200": ok("#/components/schemas/VersionList"), ...errors },
+      },
+    };
+    paths[`/globals/${global.slug}/versions/{versionId}/restore`] = {
+      post: {
+        operationId: `restore${name}Version`,
+        tags: ["Einzeleinträge"],
+        parameters: [versionIdParam],
         responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
       },
     };

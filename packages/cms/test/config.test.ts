@@ -109,6 +109,10 @@ describe("Konfiguration", () => {
       "created_at",
       "updated_at",
       "deleted_at",
+      "draft",
+      "draft_updated_at",
+      "draft_author_id",
+      "published_at",
     ]);
   });
 });

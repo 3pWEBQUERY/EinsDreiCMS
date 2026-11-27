@@ -19,6 +19,7 @@ import {
   noContent,
   readCookie,
   readJson,
+  readUpload,
   sessionCookie,
 } from "./http.js";
 import { buildOpenApi } from "./openapi.js";
@@ -176,6 +177,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
           user: me,
           role: { key: me.role, ...cms.auth.roles[me.role] },
           permissions: cms.permissions(user),
+          mediaPermissions: cms.mediaPermissions(user),
           recoveryCodesRemaining: me.totpEnabled ? await cms.auth.remainingRecoveryCodes(user) : 0,
         });
       }
@@ -313,7 +315,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     if (!api) {
       throw new HttpError(404, "not_found", "Unbekannter Inhaltstyp.");
     }
-    const [id, action] = rest;
+    const [id, action, versionId, versionAction] = rest;
     if (!id) {
       if (method === "GET") {
         return json(await api.find(findOptions(ctx.url)));
@@ -329,7 +331,11 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       }
     } else if (!action) {
       if (method === "GET") {
-        const doc = await api.findById(id, { ...localeOptions(ctx.url), includeTrash: ctx.url.searchParams.get("trash") === "include" });
+        const doc = await api.findById(id, {
+          ...localeOptions(ctx.url),
+          includeTrash: ctx.url.searchParams.get("trash") === "include",
+          draft: ctx.url.searchParams.get("draft") === "true",
+        });
         if (!doc) {
           throw new HttpError(404, "not_found", "Eintrag nicht gefunden.");
         }
@@ -354,19 +360,46 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         }
         return noContent();
       }
-    } else if (action === "restore" && method === "POST") {
+    } else if (action === "restore" && method === "POST" && rest.length === 2) {
       return json(await api.restore(id));
+    } else if (action === "unpublish" && method === "POST" && rest.length === 2) {
+      return json(await api.unpublish(id));
+    } else if (action === "draft" && method === "DELETE" && rest.length === 2) {
+      return json(await api.discardDraft(id));
+    } else if (action === "versions") {
+      if (!versionId && method === "GET") {
+        return json({ docs: await api.versions(id) });
+      }
+      if (versionId && versionAction === "restore" && method === "POST" && rest.length === 4) {
+        return json(await api.restoreVersion(id, versionId));
+      }
     }
     throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
   }
 
-  async function handleGlobal(ctx: Context, method: string, slug: string | undefined): Promise<Response> {
+  async function handleGlobal(ctx: Context, method: string, slug: string | undefined, rest: string[]): Promise<Response> {
     const api = slug ? (cms.as(ctx.identity.user).globals as Record<string, GlobalApi<Fields>>)[slug] : undefined;
     if (!slug || !api || !globalSlugs.has(slug)) {
       throw new HttpError(404, "not_found", "Unbekannter Einzeleintrag.");
     }
+    const [action, versionId, versionAction] = rest;
+    if (action === "draft" && method === "DELETE" && rest.length === 1) {
+      return json(await api.discardDraft());
+    }
+    if (action === "versions") {
+      if (!versionId && method === "GET") {
+        return json({ docs: await api.versions() });
+      }
+      if (versionId && versionAction === "restore" && method === "POST" && rest.length === 3) {
+        return json(await api.restoreVersion(versionId));
+      }
+      throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+    }
+    if (action) {
+      throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
     if (method === "GET") {
-      return json(await api.get(localeOptions(ctx.url)));
+      return json(await api.get({ ...localeOptions(ctx.url), draft: ctx.url.searchParams.get("draft") === "true" }));
     }
     if (method === "PATCH") {
       const body = await readJson(ctx.request);
@@ -379,6 +412,110 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       );
     }
     throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
+  async function handleMedia(ctx: Context, method: string, rest: string[]): Promise<Response> {
+    const media = cms.as(ctx.identity.user).media;
+    const [head, action] = rest;
+    if (head === "folders") {
+      if (!action) {
+        if (method === "GET") {
+          return json({ docs: await media.folders() });
+        }
+        if (method === "POST") {
+          const body = await readJson(ctx.request);
+          const name = typeof body.name === "string" ? body.name : "";
+          return json(await media.createFolder(name, typeof body.parentId === "string" ? body.parentId : null), 201);
+        }
+      } else if (rest.length === 2) {
+        if (method === "PATCH") {
+          const body = await readJson(ctx.request);
+          return json(await media.renameFolder(action, typeof body.name === "string" ? body.name : ""));
+        }
+        if (method === "DELETE") {
+          await media.deleteFolder(action);
+          return noContent();
+        }
+      }
+      throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+    }
+    if (!head) {
+      if (method === "GET") {
+        const folder = ctx.url.searchParams.get("folder");
+        const search = ctx.url.searchParams.get("search");
+        const limit = ctx.url.searchParams.get("limit");
+        const page = ctx.url.searchParams.get("page");
+        return json(
+          await media.find({
+            ...(folder === "none" ? { folderId: null } : folder ? { folderId: folder } : {}),
+            ...(search ? { search } : {}),
+            ...(limit ? { limit: Number(limit) } : {}),
+            ...(page ? { page: Number(page) } : {}),
+          }),
+        );
+      }
+      if (method === "POST") {
+        return json(await media.upload(await readUpload(ctx.request, cms.mediaUploadLimit)), 201);
+      }
+      throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+    }
+    if (action === "usage" && method === "GET" && rest.length === 2) {
+      return json({ docs: await media.usage(head) });
+    }
+    if (action) {
+      throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
+    if (method === "GET") {
+      const item = await media.findById(head);
+      if (!item) {
+        throw new HttpError(404, "not_found", "Bild nicht gefunden.");
+      }
+      return json(item);
+    }
+    if (method === "PATCH") {
+      const body = await readJson(ctx.request);
+      const focal = body.focalPoint as { x?: unknown; y?: unknown } | undefined;
+      return json(
+        await media.update(head, {
+          ...(typeof body.alt === "string" ? { alt: body.alt } : {}),
+          ...(typeof body.filename === "string" ? { filename: body.filename } : {}),
+          ...("folderId" in body ? { folderId: typeof body.folderId === "string" ? body.folderId : null } : {}),
+          ...(focal && typeof focal === "object" ? { focalPoint: { x: Number(focal.x), y: Number(focal.y) } } : {}),
+        }),
+      );
+    }
+    if (method === "DELETE") {
+      await media.delete(head);
+      return noContent();
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
+  async function serveFile(method: string, rest: string[]): Promise<Response> {
+    if (method !== "GET" && method !== "HEAD") {
+      throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+    }
+    const file = rest.length === 2 ? await cms.readMediaFile(rest.join("/")) : null;
+    if (!file) {
+      throw new HttpError(404, "not_found", "Datei nicht gefunden.");
+    }
+    const headers: Record<string, string> = {
+      "content-type": file.contentType ?? "application/octet-stream",
+      // Dateinamen ändern sich nie (neue Fassung = neues Bild): dauerhaft zwischenspeichern.
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+    };
+    if (file.size !== undefined) {
+      headers["content-length"] = String(file.size);
+    }
+    if (method === "HEAD") {
+      if (file.body instanceof ReadableStream) {
+        await file.body.cancel();
+      }
+      return new Response(null, { headers });
+    }
+    return new Response(file.body as ConstructorParameters<typeof Response>[0], { headers });
   }
 
   async function route(ctx: Context): Promise<Response> {
@@ -399,7 +536,10 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         return json({ docs: await cms.auth.listLoginEvents(user, { limit, ...(userId ? { userId } : {}) }) });
       }
       case "globals":
-        return handleGlobal(ctx, method, rest[0]);
+        return handleGlobal(ctx, method, rest[0], rest.slice(1));
+      case "media":
+        return handleMedia(ctx, method, rest);
+
       default:
         if (head && collectionSlugs.has(head)) {
           return handleCollection(ctx, method, head, rest);
@@ -416,6 +556,10 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       }
       const segments = url.pathname.slice(basePath.length).split("/").filter(Boolean).map(decodeURIComponent);
       const method = request.method.toUpperCase();
+      if (segments[0] === "files") {
+        // Bilddateien: öffentlich, ohne Sitzung und ohne Anfragebegrenzung (eine Galerie lädt viele Dateien).
+        return await serveFile(method, segments.slice(1));
+      }
       const mutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
       const ip = clientIp(request);
       const identity = await identify(request);

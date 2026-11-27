@@ -20,6 +20,19 @@ import type {
 } from "./types.js";
 import { emptyData, mergeData, type Data } from "./values.js";
 import { writeDoc } from "./write.js";
+import {
+  applySnapshot,
+  listVersions,
+  loadVersion,
+  localeKey,
+  ownedMediaIds,
+  parseSnapshot,
+  publishedSystem,
+  recordVersion,
+  withLocale,
+  workingData,
+  type VersionRecord,
+} from "./drafts.js";
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 500;
@@ -45,12 +58,17 @@ export class CollectionStore implements CollectionApi<Fields> {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       deletedAt: row.deleted_at ?? null,
+      publishedAt: row.published_at ?? null,
+      // Besucher erfahren nicht, ob ein Entwurf existiert.
+      hasDraft: publicView ? false : row.draft !== null && row.draft !== undefined,
+      draftUpdatedAt: publicView ? null : (row.draft_updated_at ?? null),
       ...data,
     } as AnyDoc;
   }
 
   private async load(executor: Executor, rows: Row[], locale: LocaleContext, publicView = false): Promise<AnyDoc[]> {
-    const data = await assembleDocs(executor, this.ctx.cms.tables, this.ctx.entity.plan, rows, locale);
+    const assembled = await assembleDocs(executor, this.ctx.cms.tables, this.ctx.entity.plan, rows, locale);
+    const data = await this.ctx.cms.media.resolve(executor, this.ctx.entity.fields, assembled);
     return rows.map((row, index) => this.toDoc(row, data[index] ?? {}, publicView));
   }
 
@@ -149,8 +167,27 @@ export class CollectionStore implements CollectionApi<Fields> {
     if (!isUuid(id)) {
       return null;
     }
+    if (options.draft && !publicView) {
+      return this.findWorking(this.ctx.cms.db, id, locale.locale, options.includeTrash ?? false);
+    }
     const doc = await this.findRow(this.ctx.cms.db, id, locale, !publicView && (options.includeTrash ?? false), publicView);
     return publicView && doc?.status !== "published" ? null : doc;
+  }
+
+  /** Arbeitsstand für die Bearbeitung: Entwurf, falls vorhanden, sonst der gespeicherte Stand. */
+  private async findWorking(executor: Executor, id: string, locale: string | undefined, includeTrash: boolean): Promise<AnyDoc | null> {
+    const main = this.main;
+    const conditions: SQL[] = [eq(column(main, "id"), id)];
+    if (!includeTrash) {
+      conditions.push(isNull(column(main, "deleted_at")));
+    }
+    const [row] = (await executor.select().from(main.table).where(and(...conditions))) as Row[];
+    if (!row) {
+      return null;
+    }
+    const { data } = await workingData(this.ctx, executor, row, locale);
+    const [resolved] = await this.ctx.cms.media.resolve(executor, this.ctx.entity.fields, [data]);
+    return this.toDoc(row, resolved ?? data);
   }
 
   private async findRow(
@@ -202,10 +239,13 @@ export class CollectionStore implements CollectionApi<Fields> {
       await this.ctx.cms.db.transaction(async (tx) => {
         await writeDoc(tx, this.ctx.cms.tables, this.ctx.entity.plan, id, clean, {
           mode: "insert",
-          system: { status, author_id: authorId },
+          system: status === "published" ? { ...publishedSystem(), author_id: authorId } : { status, author_id: authorId },
           locale,
           touched: "all",
         });
+        if (status === "published") {
+          await recordVersion(this.ctx, tx, id, authorId);
+        }
       });
     } catch (error) {
       throw this.ctx.translateError(error);
@@ -213,6 +253,11 @@ export class CollectionStore implements CollectionApi<Fields> {
     return this.mustFind(id, locale);
   }
 
+  /**
+   * Ändern. Ohne `status: "published"` wird gespeichert, ohne zu veröffentlichen:
+   * bei einem veröffentlichten Eintrag als Entwurf daneben, sonst direkt.
+   * Mit `status: "published"` wird veröffentlicht (Recht «Veröffentlichen») und eine Version angelegt.
+   */
   async update(args: UpdateArgs<Fields>): Promise<AnyDoc> {
     requireAccess(this.actor, this.ctx.entity, "update");
     const locale = this.ctx.locale(args.locale);
@@ -222,37 +267,54 @@ export class CollectionStore implements CollectionApi<Fields> {
     const plan = this.ctx.entity.plan;
     const fields = this.ctx.entity.fields;
     const defaultLocale = this.ctx.cms.localization?.defaultLocale;
+    const key = localeKey(locale);
+    const actorId = this.actor.kind === "user" ? (this.actor.user?.id ?? null) : null;
     try {
       await this.ctx.cms.db.transaction(async (tx) => {
-        const main = this.main;
-        const rows = (await tx
-          .select()
-          .from(main.table)
-          .where(eq(column(main, "id"), args.id))
-          .for("update")) as Row[];
-        const row = rows[0];
-        if (row?.deleted_at !== null) {
-          throw new NotFoundError(`Eintrag «${args.id}» nicht gefunden${row ? " (liegt im Papierkorb)" : ""}.`);
-        }
-        const [current] = await assembleDocs(tx, this.ctx.cms.tables, plan, [row], { locale, fallback: undefined });
-        const merged = mergeData(fields, current ?? emptyData(fields), args.data);
-        const status = this.resolveStatus(args.status, row.status as Status);
-        // Wer einen veröffentlichten Eintrag ändert oder zurückzieht, ändert, was Besucher sehen.
-        if (status === "published" || row.status === "published") {
+        const row = await this.lockRow(tx, args.id);
+        // Speichern ohne Angabe veröffentlicht nie; bei veröffentlichten Einträgen entsteht ein Entwurf.
+        const status = this.resolveStatus(args.status, "draft");
+        const { data: base, draft } = await workingData(this.ctx, tx, row, locale);
+        const merged = mergeData(fields, base, args.data);
+
+        if (status === "published") {
           requireAccess(this.actor, this.ctx.entity, "publish");
+          let clean: Data;
+          if (this.ctx.hasLocalizedFields && locale !== defaultLocale) {
+            // Pflichtfelder einer Übersetzung dürfen über die Standardsprache erfüllt sein.
+            const fallbackBase = (await workingData(this.ctx, tx, row, defaultLocale)).data;
+            const withFallback = { ...fallbackBase, ...Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null)) };
+            this.ctx.validate("publish", withFallback);
+            clean = this.ctx.validate("draft", merged);
+          } else {
+            clean = this.ctx.validate("publish", merged);
+          }
+          if (draft) {
+            await applySnapshot(this.ctx, tx, args.id, withLocale(this.ctx, draft, key, clean), publishedSystem());
+          } else {
+            await writeDoc(tx, this.ctx.cms.tables, plan, args.id, clean, {
+              mode: "update",
+              system: publishedSystem(),
+              locale,
+              touched: row.status === "published" ? new Set(Object.keys(args.data)) : "all",
+            });
+          }
+          await recordVersion(this.ctx, tx, args.id, actorId);
+          return;
         }
-        let clean: Data;
-        if (status === "published" && this.ctx.hasLocalizedFields && locale !== defaultLocale) {
-          // Pflichtfelder einer Übersetzung dürfen über die Standardsprache erfüllt sein.
-          const [withFallback] = await assembleDocs(tx, this.ctx.cms.tables, plan, [row], { locale, fallback: defaultLocale });
-          this.ctx.validate("publish", mergeData(fields, withFallback ?? emptyData(fields), args.data));
-          clean = this.ctx.validate("draft", merged);
-        } else {
-          clean = this.ctx.validate(status === "published" ? "publish" : "draft", merged);
+
+        const clean = this.ctx.validate("draft", merged);
+        if (row.status === "published") {
+          // Veröffentlichter Stand bleibt sichtbar; die Änderung liegt als Entwurf daneben.
+          await tx
+            .update(this.main.table)
+            .set({ draft: withLocale(this.ctx, draft, key, clean), draft_updated_at: new Date(), draft_author_id: actorId, updated_at: new Date() })
+            .where(eq(column(this.main, "id"), args.id));
+          return;
         }
         await writeDoc(tx, this.ctx.cms.tables, plan, args.id, clean, {
           mode: "update",
-          system: { status, updated_at: new Date() },
+          system: { status: "draft", updated_at: new Date() },
           locale,
           touched: new Set(Object.keys(args.data)),
         });
@@ -260,7 +322,101 @@ export class CollectionStore implements CollectionApi<Fields> {
     } catch (error) {
       throw this.ctx.translateError(error);
     }
-    return this.mustFind(args.id, locale);
+    const doc = await this.findWorking(this.ctx.cms.db, args.id, locale, true);
+    if (!doc) {
+      throw new NotFoundError(`Eintrag «${args.id}» nicht gefunden.`);
+    }
+    return doc;
+  }
+
+  private async lockRow(executor: Executor, id: string): Promise<Row> {
+    const main = this.main;
+    const rows = (await executor.select().from(main.table).where(eq(column(main, "id"), id)).for("update")) as Row[];
+    const row = rows[0];
+    if (row?.deleted_at !== null) {
+      throw new NotFoundError(`Eintrag «${id}» nicht gefunden${row ? " (liegt im Papierkorb)" : ""}.`);
+    }
+    return row;
+  }
+
+  /** Nimmt einen Eintrag von der Website. Ein offener Entwurf wird zum Arbeitsstand. */
+  async unpublish(id: string): Promise<AnyDoc> {
+    requireAccess(this.actor, this.ctx.entity, "publish");
+    if (!isUuid(id)) {
+      throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
+    }
+    if (!this.ctx.entity.drafts) {
+      throw new StateError("Dieser Inhaltstyp hat keine Entwürfe; Einträge sind immer veröffentlicht.");
+    }
+    await this.ctx.cms.db.transaction(async (tx) => {
+      const row = await this.lockRow(tx, id);
+      if (row.status !== "published") {
+        throw new StateError("Der Eintrag ist nicht veröffentlicht.");
+      }
+      const draft = parseSnapshot(row.draft);
+      const system = { status: "draft", updated_at: new Date(), draft: null, draft_updated_at: null, draft_author_id: null };
+      if (draft) {
+        await applySnapshot(this.ctx, tx, id, draft, system);
+      } else {
+        await tx.update(this.main.table).set(system).where(eq(column(this.main, "id"), id));
+      }
+    });
+    return this.mustFind(id, this.ctx.locale(undefined));
+  }
+
+  /** Verwirft den Entwurf eines veröffentlichten Eintrags. */
+  async discardDraft(id: string): Promise<AnyDoc> {
+    requireAccess(this.actor, this.ctx.entity, "update");
+    if (!isUuid(id)) {
+      throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
+    }
+    await this.ctx.cms.db.transaction(async (tx) => {
+      await this.lockRow(tx, id);
+      await tx
+        .update(this.main.table)
+        .set({ draft: null, draft_updated_at: null, draft_author_id: null, updated_at: new Date() })
+        .where(eq(column(this.main, "id"), id));
+    });
+    return this.mustFind(id, this.ctx.locale(undefined));
+  }
+
+  async versions(id: string): Promise<VersionRecord[]> {
+    if (requireRead(this.actor, this.ctx.entity) !== true) {
+      throw new ForbiddenError(`Keine Berechtigung: Versionen in «${this.ctx.entity.slug}».`);
+    }
+    return isUuid(id) ? listVersions(this.ctx, this.ctx.cms.db, id) : [];
+  }
+
+  /**
+   * Holt eine frühere Version zurück – als Entwurf (bei veröffentlichten Einträgen)
+   * oder direkt als Arbeitsstand. Sichtbar wird sie erst mit «Veröffentlichen».
+   */
+  async restoreVersion(id: string, versionId: string): Promise<AnyDoc> {
+    requireAccess(this.actor, this.ctx.entity, "update");
+    if (!isUuid(id) || !isUuid(versionId)) {
+      throw new NotFoundError("Version nicht gefunden.");
+    }
+    const actorId = this.actor.kind === "user" ? (this.actor.user?.id ?? null) : null;
+    await this.ctx.cms.db.transaction(async (tx) => {
+      const row = await this.lockRow(tx, id);
+      const snapshot = await loadVersion(this.ctx, tx, id, versionId);
+      if (!snapshot) {
+        throw new NotFoundError("Version nicht gefunden.");
+      }
+      if (row.status === "published") {
+        await tx
+          .update(this.main.table)
+          .set({ draft: snapshot, draft_updated_at: new Date(), draft_author_id: actorId, updated_at: new Date() })
+          .where(eq(column(this.main, "id"), id));
+      } else {
+        await applySnapshot(this.ctx, tx, id, snapshot, { updated_at: new Date() });
+      }
+    });
+    const doc = await this.findWorking(this.ctx.cms.db, id, this.ctx.locale(undefined), false);
+    if (!doc) {
+      throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
+    }
+    return doc;
   }
 
   /** Gespeicherter Stand der geschriebenen Sprache, ohne Rückfall. */
@@ -309,20 +465,22 @@ export class CollectionStore implements CollectionApi<Fields> {
     if (!isUuid(id)) {
       throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
     }
-    const deleted = await this.ctx.cms.db
-      .delete(main.table)
-      .where(and(eq(column(main, "id"), id), isNotNull(column(main, "deleted_at"))))
-      .returning({ id: column(main, "id") });
-    if (deleted.length > 0) {
-      return;
-    }
-    const exists = await this.ctx.cms.db
-      .select({ id: column(main, "id") })
-      .from(main.table)
-      .where(eq(column(main, "id"), id));
-    if (exists.length > 0) {
-      throw new StateError(`Eintrag «${id}» muss zuerst in den Papierkorb gelegt werden.`);
-    }
-    throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
+    const keys = await this.ctx.cms.db.transaction(async (tx) => {
+      const [row] = (await tx.select().from(main.table).where(eq(column(main, "id"), id)).for("update")) as Row[];
+      if (!row) {
+        throw new NotFoundError(`Eintrag «${id}» nicht gefunden.`);
+      }
+      if (row.deleted_at === null) {
+        throw new StateError(`Eintrag «${id}» muss zuerst in den Papierkorb gelegt werden.`);
+      }
+      // Bilder, die mit dem Eintrag verschwinden sollen (z. B. Fotos einer Person) – aus allen Ständen.
+      const owned = await ownedMediaIds(this.ctx, tx, row);
+      const mediaKeys = await this.ctx.cms.media.purgeRows(tx, owned);
+      // Versionen, Übersetzungen, Listen und Verknüpfungen hängen mit ON DELETE CASCADE daran.
+      await tx.delete(main.table).where(eq(column(main, "id"), id));
+      return mediaKeys;
+    });
+    await this.ctx.cms.media.deleteFiles(keys);
   }
+
 }

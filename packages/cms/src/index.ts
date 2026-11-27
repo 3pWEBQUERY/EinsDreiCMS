@@ -6,6 +6,7 @@ export {
   ADMIN_ROLE,
   BUILT_IN_ROLES,
   DEFAULT_ACCESS,
+  DEFAULT_MEDIA_ACCESS,
   EDITOR_ROLE,
   hasRole,
   type Access,
@@ -14,6 +15,7 @@ export {
   type AuthUser,
   type CollectionAccess,
   type GlobalAccess,
+  type MediaAccess,
   type ReadAccess,
   type RoleConfig,
 } from "./auth/access.js";
@@ -30,6 +32,7 @@ export {
 export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth/password.js";
 export { createSmtpMailer, OutboxMailer, type MailMessage, type Mailer, type SmtpMailerOptions } from "./mail/mailer.js";
 export {
+  defineBlock,
   defineCollection,
   defineConfig,
   defineGlobal,
@@ -45,9 +48,14 @@ export {
   type GlobalConfig,
   type LocaleConfig,
   type LocalizationConfig,
+  type MediaConfig,
 } from "./config/define.js";
 export {
   field,
+  RESERVED_BLOCK_FIELDS,
+  type BlockConfig,
+  type BlockMigration,
+  type BlocksField,
   type CheckboxField,
   type DateField,
   type DateMode,
@@ -55,6 +63,7 @@ export {
   type Fields,
   type FieldType,
   type GroupField,
+  type ImageField,
   type ListField,
   type NumberField,
   type RelationshipField,
@@ -64,6 +73,8 @@ export {
   type TextField,
 } from "./config/fields.js";
 export type {
+  BlockInput,
+  BlockItem,
   FieldPath,
   InputData,
   ListItem,
@@ -77,7 +88,9 @@ export {
   createCms,
   type Cms,
   type CollectionsApi,
+  type CreateCmsMediaOptions,
   type CreateCmsOptions,
+  type MediaPermissions,
   type EntityPermissions,
   type GlobalsApi,
   type ScopedCms,
@@ -88,6 +101,8 @@ export type {
   CreateArgs,
   Doc,
   FindByIdOptions,
+  GlobalGetOptions,
+  VersionInfo,
   FindOptions,
   GlobalApi,
   GlobalDoc,
@@ -132,4 +147,19 @@ export type { SchemaModel, TableModel } from "./model/schema.js";
 export { createRestHandler, SESSION_COOKIE, type RestHandlerOptions } from "./rest/handler.js";
 export { buildOpenApi } from "./rest/openapi.js";
 export { uuidv7 } from "./uuid.js";
+export type { MediaRef, MediaSource } from "./media/types.js";
+export type {
+  MediaApi,
+  MediaFindOptions,
+  MediaFolder,
+  MediaItem,
+  MediaList,
+  MediaUpdateArgs,
+  MediaUsage,
+  MediaUsagePlace,
+  UploadArgs,
+} from "./media/service.js";
+export { localMediaStorage, s3MediaStorage, type MediaStorage, type S3StorageOptions, type StoredFile } from "./media/storage.js";
+export { IMAGE_WIDTHS } from "./media/process.js";
+export { upgradeBlocks } from "./validation/blocks.js";
 export { emptyData as emptyEntry } from "./data/values.js";

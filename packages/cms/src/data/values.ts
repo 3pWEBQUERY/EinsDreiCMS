@@ -29,6 +29,10 @@ function emptyValue(definition: Field): unknown {
       return definition.defaultValue ?? (definition.hasMany ? [] : null);
     case "relationship":
       return definition.hasMany ? [] : null;
+    case "blocks":
+      return [];
+    case "image":
+      return null;
     case "text":
     case "number":
       return definition.defaultValue ?? null;

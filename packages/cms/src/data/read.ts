@@ -1,6 +1,7 @@
 import { and, asc, inArray, type SQL } from "drizzle-orm";
 import type { ListNode, RelationManyNode, StorageNode, TablePlan } from "../model/build.js";
 import { column, type Executor, type Row, type Tables } from "./executor.js";
+import { upgradeBlocks } from "../validation/blocks.js";
 import type { Data } from "./values.js";
 
 export interface LocaleContext {
@@ -151,7 +152,10 @@ function buildData(
     switch (node.kind) {
       case "column": {
         const value = node.localized ? localizedValue(locale, node.column) : row[node.column];
-        data[node.name] = normalize(node.field.type, node.array, value);
+        data[node.name] =
+          node.field.type === "blocks"
+            ? upgradeBlocks(node.field, Array.isArray(value) ? value : [])
+            : normalize(node.field.type, node.array, value);
         break;
       }
       case "group":

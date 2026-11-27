@@ -24,12 +24,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/busboy": "3.2.5",
     "@node-rs/argon2": "2.2.2",
+    "aws4fetch": "1.0.20",
     "drizzle-orm": "0.45.4",
     "jiti": "2.7.0",
     "nodemailer": "10.6.1",
     "otpauth": "9.6.0",
     "pg": "8.23.1",
+    "sharp": "0.35.5",
     "zod": "4.6.7"
   },
   "devDependencies": {

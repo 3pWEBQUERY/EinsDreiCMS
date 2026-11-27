@@ -78,6 +78,10 @@ describe("Abnahme Etappe 1: Inhaltstyp «Seite»", () => {
       created_at: "timestamp with time zone",
       updated_at: "timestamp with time zone",
       deleted_at: "timestamp with time zone",
+      draft: "jsonb",
+      draft_updated_at: "timestamp with time zone",
+      draft_author_id: "uuid",
+      published_at: "timestamp with time zone",
     });
     cms = testCms(config, database.pool);
   });

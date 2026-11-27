@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { optionValue, type Field, type Fields } from "../config/fields.js";
+import { optionValue, type BlocksField, type Field, type Fields } from "../config/fields.js";
+import { emptyData } from "../data/values.js";
+import { uuidv7 } from "../uuid.js";
+import { upgradeBlocks } from "./blocks.js";
 import { ValidationError, type FieldIssue } from "../errors.js";
 import { errorMap } from "./messages.js";
 import { isRichTextEmpty, richTextSchema } from "./richtext.js";
@@ -77,6 +80,14 @@ export function fieldSchema(definition: Field, mode: ValidationMode): z.ZodType 
       return definition.hasMany
         ? manyWithDefault(z.uuid(), definition, mode, true)
         : scalar(definition, z.uuid(), mode);
+    case "image":
+      // Gelesene Einträge enthalten das Bild als Objekt; gespeichert wird die ID.
+      return z.preprocess(
+        (value) => (value && typeof value === "object" && "id" in value ? value.id : value),
+        scalar(definition, z.uuid(), mode),
+      );
+    case "blocks":
+      return blocksSchema(definition, mode);
     case "group":
       return fieldsSchema(definition.fields, mode);
     case "list": {
@@ -91,9 +102,65 @@ export function fieldSchema(definition: Field, mode: ValidationMode): z.ZodType 
           array = array.min(min, { error: min === 1 ? REQUIRED : `Mindestens ${String(min)} Einträge` });
         }
       }
-      return z.preprocess((value) => value ?? [], array);
+      // Neue Einträge (z. B. in Listen innerhalb von Blöcken) erhalten eine Kennung.
+      return z.preprocess(
+        (value) =>
+          Array.isArray(value)
+            ? value.map((row: unknown) =>
+                row && typeof row === "object" && !Array.isArray(row)
+                  ? { id: uuidv7(), ...emptyData(definition.fields), ...(row as Record<string, unknown>) }
+                  : row,
+              )
+            : (value ?? []),
+        array,
+      );
     }
   }
+}
+
+function blocksSchema(definition: BlocksField, mode: ValidationMode): z.ZodType {
+  const variants = definition.blocks.map((block) =>
+    z.strictObject({
+      id: z.uuid(),
+      type: z.literal(block.slug),
+      version: z.literal(block.version),
+      ...fieldShape(block.fields, mode),
+    }),
+  );
+  const known = new Set(definition.blocks.map((block) => block.slug));
+  const item = z.unknown().superRefine((value, ctx) => {
+    const type = value && typeof value === "object" ? (value as { type?: unknown }).type : undefined;
+    if (typeof type !== "string" || !known.has(type)) {
+      ctx.addIssue({ code: "custom", message: `Unbekannter Blocktyp${typeof type === "string" ? ` «${type}»` : ""}`, path: ["type"] });
+    }
+  }).pipe(z.discriminatedUnion("type", variants as unknown as [(typeof variants)[number], ...(typeof variants)[number][]]));
+  let array = z.array(item);
+  if (definition.maxBlocks !== undefined) {
+    array = array.max(definition.maxBlocks);
+  }
+  if (mode === "publish") {
+    const min = Math.max(definition.minBlocks ?? 0, definition.required ? 1 : 0);
+    if (min > 0) {
+      array = array.min(min, { error: min === 1 ? REQUIRED : `Mindestens ${String(min)} Blöcke` });
+    }
+  }
+  return z.preprocess((value) => {
+    if (value === null || value === undefined) {
+      return [];
+    }
+    if (!Array.isArray(value)) {
+      return value;
+    }
+    // Alte Blockversionen umwandeln, fehlende Kennungen und leere Felder ergänzen, dann prüfen.
+    const bySlug = new Map(definition.blocks.map((block) => [block.slug, block]));
+    return upgradeBlocks(definition, value).map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return item;
+      }
+      const block = bySlug.get(String((item as { type?: unknown }).type));
+      return { id: uuidv7(), ...(block ? { version: block.version, ...emptyData(block.fields) } : {}), ...(item as Record<string, unknown>) };
+    });
+  }, array);
 }
 
 function fieldShape(fields: Fields, mode: ValidationMode): Record<string, z.ZodType> {

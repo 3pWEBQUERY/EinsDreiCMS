@@ -1,3 +1,7 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { Busboy } from "@fastify/busboy";
 import { isCmsError, type FieldIssue } from "../errors.js";
 
 /** HTTP-Fehler der Schnittstelle selbst (z. B. falscher Content-Type). */
@@ -114,4 +118,82 @@ export function sessionCookie(name: string, value: string, options: CookieOption
 
 export function clearCookie(name: string, secure: boolean): string {
   return sessionCookie(name, "", { secure, maxAgeSeconds: 0 });
+}
+
+export interface UploadInput {
+  file: Uint8Array;
+  filename: string;
+  alt: string;
+  folderId?: string | null;
+  focalPoint?: { x: number; y: number };
+}
+
+/**
+ * Liest ein hochgeladenes Bild (multipart/form-data: file, alt, folderId, focalX, focalY).
+ * Verlangt die Kopfzeile `x-einsdrei-upload: 1`: Fremde Seiten können sie nicht ohne Vorabprüfung setzen (CSRF).
+ */
+export async function readUpload(request: Request, maxBytes: number): Promise<UploadInput> {
+  if (request.headers.get("x-einsdrei-upload") !== "1") {
+    throw new HttpError(400, "missing_header", "Hochladen braucht die Kopfzeile x-einsdrei-upload: 1.");
+  }
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().startsWith("multipart/form-data")) {
+    throw new HttpError(415, "unsupported_media_type", "Erwartet multipart/form-data.");
+  }
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (length > maxBytes + 1_000_000) {
+    throw new HttpError(413, "payload_too_large", "Die Datei ist zu gross.");
+  }
+  if (!request.body) {
+    throw new HttpError(422, "validation", "Keine Datei ausgewählt.");
+  }
+  const fields = new Map<string, string>();
+  const state: { file?: { body: Uint8Array; filename: string }; tooLarge: boolean } = { tooLarge: false };
+  // Strom-Verarbeitung mit harten Grenzen: Auch ohne Content-Length landet nie mehr als maxBytes im Speicher.
+  const parser = Busboy({
+    headers: { "content-type": type },
+    limits: { files: 1, fields: 10, fieldSize: 2_000, fileSize: maxBytes, parts: 12 },
+  });
+  const done = new Promise<void>((resolve, reject) => {
+    parser.on("file", (fieldname, stream, filename) => {
+      if (fieldname !== "file") {
+        stream.resume();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+      stream.on("limit", () => {
+        state.tooLarge = true;
+      });
+      stream.on("end", () => {
+        state.file = { body: new Uint8Array(Buffer.concat(chunks)), filename };
+      });
+    });
+    parser.on("field", (name, value) => fields.set(name, value));
+    parser.on("finish", resolve);
+    parser.on("error", reject);
+  });
+  try {
+    await pipeline(Readable.fromWeb(request.body as NodeReadableStream<Uint8Array>), parser);
+    await done;
+  } catch {
+    throw new HttpError(400, "invalid_form", "Ungültige Formulardaten.");
+  }
+  if (state.tooLarge) {
+    throw new HttpError(413, "payload_too_large", "Die Datei ist zu gross.");
+  }
+  const file = state.file;
+  if (!file) {
+    throw new HttpError(422, "validation", "Keine Datei ausgewählt.");
+  }
+  const focalX = fields.get("focalX");
+  const focalY = fields.get("focalY");
+  const folderId = fields.get("folderId");
+  return {
+    file: file.body,
+    filename: file.filename || "bild",
+    alt: fields.get("alt") ?? "",
+    ...(folderId ? { folderId } : {}),
+    ...(focalX !== undefined && focalY !== undefined ? { focalPoint: { x: Number(focalX), y: Number(focalY) } } : {}),
+  };
 }

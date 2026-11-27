@@ -101,7 +101,7 @@ describe("Migrationen", () => {
     const tables = await database.pool.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name NOT LIKE 'einsdrei%' ORDER BY table_name",
     );
-    expect(tables.rows.map((row) => row.table_name)).toEqual(["jobs"]);
+    expect(tables.rows.map((row) => row.table_name)).toEqual(["jobs", "jobs_versions"]);
   });
 
   it("benennt Tabellen samt Bedingungen um, wenn ein Slug sich ändert", async () => {
@@ -120,7 +120,8 @@ describe("Migrationen", () => {
     const entry = await before.system.collections.faqs.create({ data: { question: "Q?", links: [{ url: "https://lollis.ch" }] } });
 
     await generateMigration(withList("questions"), migrations.dir, {
-      renames: { tables: { faqs: "questions", faqs_links: "questions_links" } },
+      // Abgeleitete Tabellen (Liste, Versionen) folgen der Haupttabelle von selbst.
+      renames: { tables: { faqs: "questions" } },
     });
     await runMigrations(database.pool, migrations.dir);
     const after = testCms(withList("questions"), database.pool);
@@ -198,7 +199,10 @@ describe("Migrationen", () => {
       "einsdrei_recovery_codes",
       "einsdrei_login_events",
       "einsdrei_rate_limits",
+      "einsdrei_media_folders",
+      "einsdrei_media",
       "faqs",
+      "faqs_versions",
     ]);
     expect(diffSchemas(v1.model.schema, v1.model.schema).statements).toEqual([]);
   });

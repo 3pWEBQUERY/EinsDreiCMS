@@ -2,7 +2,8 @@
  * Typableitung aus Feld-Definitionen: Aus derselben Definition, die das
  * Datenbankschema erzeugt, entstehen auch die TypeScript-Typen der Einträge.
  */
-import type { Fields, GroupField, ListField, RelationshipField, SelectField } from "./fields.js";
+import type { MediaRef } from "../media/types.js";
+import type { BlockConfig, BlocksField, Fields, GroupField, ListField, RelationshipField, SelectField } from "./fields.js";
 
 export interface RichTextMark {
   type: string;
@@ -42,7 +43,9 @@ type ScalarValue<F> = F extends { type: "text" }
               ? V
               : F extends RelationshipField
                 ? string
-                : never;
+                : F extends { type: "image" }
+                  ? MediaRef
+                  : never;
 
 type IsMany<F> = F extends { type: "select" | "relationship"; hasMany?: infer M }
   ? [Exclude<M, undefined>] extends [true]
@@ -54,7 +57,9 @@ type IsMany<F> = F extends { type: "select" | "relationship"; hasMany?: infer M 
 type OutputValue<F, Strict extends boolean> =
   F extends GroupField<infer G>
     ? OutputData<G, Strict>
-    : F extends ListField<infer L>
+    : F extends BlocksField<infer B>
+      ? BlockItem<B, Strict>[]
+      : F extends ListField<infer L>
       ? ListItem<L, Strict>[]
       : IsMany<F> extends true
         ? ScalarValue<F>[]
@@ -70,6 +75,16 @@ export type OutputData<F extends Fields, Strict extends boolean = false> = Simpl
   -readonly [K in keyof F]: OutputValue<F[K], Strict>;
 }>;
 
+/** Gelesener Block: Kennung, Blocktyp, Version und die Felder des Blocks. */
+export type BlockItem<B extends BlockConfig, Strict extends boolean = false> = B extends BlockConfig<infer S, infer F>
+  ? Simplify<{ id: string; type: S; version: number } & OutputData<F, Strict>>
+  : never;
+
+/** Block beim Speichern; `id` und `version` dürfen fehlen. */
+export type BlockInput<B extends BlockConfig> = B extends BlockConfig<infer S, infer F>
+  ? Simplify<{ id?: string; type: S; version?: number } & InputData<F>>
+  : never;
+
 export type ListItem<F extends Fields, Strict extends boolean = false> = Simplify<
   { id: string } & OutputData<F, Strict>
 >;
@@ -78,7 +93,11 @@ export type ListItem<F extends Fields, Strict extends boolean = false> = Simplif
 type InputValue<F> =
   F extends GroupField<infer G>
     ? InputData<G>
-    : F extends ListField<infer L>
+    : F extends BlocksField<infer B>
+      ? BlockInput<B>[]
+      : F extends { type: "image" }
+        ? string | { id: string } | null
+        : F extends ListField<infer L>
       ? ListItemInput<L>[]
       : IsMany<F> extends true
         ? ScalarValue<F>[] | null
@@ -98,7 +117,7 @@ export type ListItemInput<F extends Fields> = Simplify<{ id?: string } & InputDa
 export type FieldPath<F extends Fields, P extends string = ""> = {
   [K in keyof F & string]: F[K] extends GroupField<infer G>
     ? FieldPath<G, `${P}${K}.`>
-    : F[K] extends ListField
+    : F[K] extends ListField | BlocksField
       ? never
       : F[K] extends { type: "richText" }
         ? never
@@ -112,5 +131,8 @@ export type FieldAtPath<F extends Fields, P extends string> = P extends `${infer
     : never
   : F[P];
 
-export type ValueAtPath<F extends Fields, P extends string> = ScalarValue<FieldAtPath<F, P>>;
+/** Wert beim Filtern: Bilder über ihre ID. */
+type FilterValue<F> = F extends { type: "image" } ? string : ScalarValue<F>;
+
+export type ValueAtPath<F extends Fields, P extends string> = FilterValue<FieldAtPath<F, P>>;
 export type IsManyAtPath<F extends Fields, P extends string> = IsMany<FieldAtPath<F, P>>;

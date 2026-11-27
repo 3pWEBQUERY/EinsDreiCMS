@@ -15,6 +15,8 @@ export const API_TOKENS_TABLE = "einsdrei_api_tokens";
 export const RECOVERY_CODES_TABLE = "einsdrei_recovery_codes";
 export const LOGIN_EVENTS_TABLE = "einsdrei_login_events";
 export const RATE_LIMITS_TABLE = "einsdrei_rate_limits";
+export const MEDIA_FOLDERS_TABLE = "einsdrei_media_folders";
+export const MEDIA_TABLE = "einsdrei_media";
 
 export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   USERS_TABLE,
@@ -24,6 +26,8 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   RECOVERY_CODES_TABLE,
   LOGIN_EVENTS_TABLE,
   RATE_LIMITS_TABLE,
+  MEDIA_FOLDERS_TABLE,
+  MEDIA_TABLE,
 ]);
 
 /** Arten von Einmal-Token (Einladung, Passwort zurücksetzen, zweiter Anmeldeschritt). */
@@ -130,5 +134,40 @@ export function buildSystemTables(roles: readonly string[]): TableModel[] {
     rateLimits.column(column, `${RATE_LIMITS_TABLE}.${column.name}`);
   }
 
-  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits].map((builder) => builder.model);
+  const folders = table(MEDIA_FOLDERS_TABLE, [
+    { name: "name", type: "text", notNull: true },
+    { name: "parent_id", type: "uuid", notNull: false },
+    createdAt,
+  ]);
+  folders.foreignKey("parent_id", MEDIA_FOLDERS_TABLE, "cascade");
+  folders.index(["parent_id"], false);
+  folders.check("name", `length(btrim(${quoteIdent("name")})) > 0`);
+
+  const media = table(MEDIA_TABLE, [
+    { name: "filename", type: "text", notNull: true },
+    { name: "mime_type", type: "text", notNull: true },
+    { name: "size", type: "integer", notNull: true },
+    { name: "width", type: "integer", notNull: true },
+    { name: "height", type: "integer", notNull: true },
+    { name: "alt", type: "text", notNull: true },
+    { name: "focal_x", type: "double precision", notNull: true, default: "0.5" },
+    { name: "focal_y", type: "double precision", notNull: true, default: "0.5" },
+    { name: "folder_id", type: "uuid", notNull: false },
+    { name: "storage_key", type: "text", notNull: true },
+    { name: "variants", type: "jsonb", notNull: true, default: "'[]'::jsonb" },
+    { name: "author_id", type: "uuid", notNull: false },
+    createdAt,
+    { name: "updated_at", type: "timestamptz", notNull: true, default: "now()" },
+  ]);
+  media.index(["storage_key"], true);
+  media.index(["folder_id"], false);
+  media.index(["created_at"], false);
+  media.foreignKey("folder_id", MEDIA_FOLDERS_TABLE, "set null");
+  media.foreignKey("author_id", USERS_TABLE, "set null");
+  media.check("focal_x", `${quoteIdent("focal_x")} BETWEEN 0 AND 1`);
+  media.check("focal_y", `${quoteIdent("focal_y")} BETWEEN 0 AND 1`);
+
+  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media].map(
+    (builder) => builder.model,
+  );
 }

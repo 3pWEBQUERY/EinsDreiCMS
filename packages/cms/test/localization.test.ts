@@ -101,6 +101,10 @@ describe("Mehrsprachigkeit im Datenmodell", () => {
   it("übersetzt auch Einzeleinträge", async () => {
     await cms.system.globals.notice.update({ data: { text: "Zutritt ab 18 Jahren" }, status: "published" });
     await cms.system.globals.notice.update({ locale: "fr", data: { text: "Accès dès 18 ans" } });
+    // Noch nicht veröffentlicht: Französisch fällt auf Deutsch zurück, der Entwurf liegt daneben.
+    expect((await cms.system.globals.notice.get({ locale: "fr" })).text).toBe("Zutritt ab 18 Jahren");
+    expect((await cms.system.globals.notice.get({ locale: "fr", draft: true })).text).toBe("Accès dès 18 ans");
+    await cms.system.globals.notice.update({ locale: "fr", data: {}, status: "published" });
     expect((await cms.system.globals.notice.get()).text).toBe("Zutritt ab 18 Jahren");
     expect((await cms.system.globals.notice.get({ locale: "fr" })).text).toBe("Accès dès 18 ans");
   });

@@ -3,6 +3,7 @@ import type { LocalizationConfig } from "../config/define.js";
 import { ValidationError } from "../errors.js";
 import type { EntityPlan, StorageNode } from "../model/build.js";
 import { fieldsSchema, validateData, type ValidationMode } from "../validation/schema.js";
+import type { MediaService } from "../media/service.js";
 import type { Database, Tables } from "./executor.js";
 import type { LocaleContext } from "./read.js";
 import type { Data } from "./values.js";
@@ -18,6 +19,7 @@ export interface CmsContext {
   db: Database;
   tables: Tables;
   localization: LocalizationConfig | undefined;
+  media: MediaService;
 }
 
 /** Gemeinsame Logik für Inhaltstypen und Einzeleinträge. */

@@ -10,9 +10,10 @@ import {
 } from "../config/fields.js";
 import { ConfigError } from "../errors.js";
 import { identifier, quoteIdent, quoteLiteral, snakeCase } from "./naming.js";
-import { buildSystemTables, SYSTEM_TABLE_PREFIX, SYSTEM_TABLES, USERS_TABLE } from "./system.js";
+import { buildSystemTables, MEDIA_TABLE, SYSTEM_TABLE_PREFIX, SYSTEM_TABLES, USERS_TABLE } from "./system.js";
 import { TableBuilder } from "./table-builder.js";
 import {
+  type ColumnModel,
   MIGRATIONS_TABLE,
   type ColumnType,
   type SchemaModel,
@@ -68,6 +69,8 @@ export interface TablePlan {
   table: string;
   /** Nur bei Haupttabellen mit übersetzbaren einfachen Feldern. */
   localesTable: string | undefined;
+  /** Versionsverlauf (nur Haupttabellen). */
+  versionsTable?: string | undefined;
   nodes: StorageNode[];
 }
 
@@ -181,6 +184,30 @@ function buildEntity(entity: CollectionConfig | GlobalConfig, tables: TableModel
     main.column({ name: "deleted_at", type: SYSTEM_TIMESTAMP, notNull: false }, `${entity.slug}.deleted_at`);
     main.index(["deleted_at"], false);
   }
+  // Entwurf neben dem veröffentlichten Stand: Die Tabellen halten, was Besucher sehen;
+  // Änderungen an veröffentlichten Einträgen liegen bis zum Veröffentlichen hier.
+  main.column({ name: "draft", type: "jsonb", notNull: false }, `${entity.slug}.draft`);
+  main.column({ name: "draft_updated_at", type: SYSTEM_TIMESTAMP, notNull: false }, `${entity.slug}.draft_updated_at`);
+  main.column({ name: "draft_author_id", type: "uuid", notNull: false }, `${entity.slug}.draft_author_id`);
+  main.foreignKey("draft_author_id", USERS_TABLE, "set null");
+  main.column({ name: "published_at", type: SYSTEM_TIMESTAMP, notNull: false }, `${entity.slug}.published_at`);
+
+  // Versionsverlauf: vollständiger Stand bei jedem Veröffentlichen.
+  const versionsName = identifier(`${tableName}_versions`);
+  const versions = new TableBuilder(versionsName, ["id"]);
+  for (const column of [
+    { name: "id", type: "uuid", notNull: true },
+    { name: "parent_id", type: "uuid", notNull: true },
+    { name: "number", type: "integer", notNull: true },
+    { name: "snapshot", type: "jsonb", notNull: true },
+    { name: "author_id", type: "uuid", notNull: false },
+    { name: "created_at", type: SYSTEM_TIMESTAMP, notNull: true, default: "now()" },
+  ] satisfies ColumnModel[]) {
+    versions.column(column, `${entity.slug}.versions.${column.name}`);
+  }
+  versions.foreignKey("parent_id", tableName, "cascade");
+  versions.foreignKey("author_id", USERS_TABLE, "set null");
+  versions.index(["parent_id", "number"], true);
 
   const localesBuilder = locales;
   tables.push(main.model);
@@ -188,7 +215,8 @@ function buildEntity(entity: CollectionConfig | GlobalConfig, tables: TableModel
     tables.push(localesBuilder.model);
   }
   tables.push(...childTables);
-  return { table: tableName, localesTable: localesBuilder?.name, nodes };
+  tables.push(versions.model);
+  return { table: tableName, localesTable: localesBuilder?.name, versionsTable: versionsName, nodes };
 }
 
 interface BuildContext {
@@ -285,6 +313,9 @@ function buildNode(name: string, definition: Field, ctx: BuildContext): StorageN
       }
       return addColumn(name, definition, ctx, localized, path, `${ctx.columnPrefix}${snake}_id`);
 
+    case "image":
+      return addColumn(name, definition, ctx, localized, path, `${ctx.columnPrefix}${snake}_id`);
+
     default:
       return addColumn(name, definition, ctx, localized, path, `${ctx.columnPrefix}${snake}`);
   }
@@ -323,8 +354,9 @@ function addColumn(
   }
   let foreignKey: string | undefined;
   let uniqueIndex: string | undefined;
-  if (definition.type === "relationship") {
-    foreignKey = target.foreignKey(column, tableNameForSlug(definition.to), "set null");
+  if (definition.type === "relationship" || definition.type === "image") {
+    const targetTable = definition.type === "image" ? MEDIA_TABLE : tableNameForSlug(definition.to);
+    foreignKey = target.foreignKey(column, targetTable, "set null");
     target.index(localized ? ["locale", column] : [column], false);
   }
   if (definition.type === "text" && definition.unique) {
@@ -353,6 +385,9 @@ function columnType(definition: Exclude<Field, GroupField | ListField>): ColumnT
     case "checkbox":
       return "boolean";
     case "relationship":
+    case "image":
       return "uuid";
+    case "blocks":
+      return "jsonb";
   }
 }
