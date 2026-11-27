@@ -2,6 +2,18 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Railway-Projekt «lollis.ch»
+
+Auf Wunsch von Alexander bereits nach Etappe 1 angelegt (statt erst in Etappe 3).
+
+| Thema | Stand |
+| --- | --- |
+| Projekt | «lollis.ch» im Workspace «3pwebquery's Projects», Umgebung `production` |
+| Datenbank | Dienst «Postgres», Image `ghcr.io/railwayapp-templates/postgres-ssl:18` (Hauptversion fest), Volume 50 GB |
+| Region | `europe-west4` (Niederlande, EU) – Daten bleiben in der EU (revDSG/DSGVO) |
+| Erreichbarkeit | Nur über das private Netz von Railway (`postgres.railway.internal`), kein öffentlicher Zugang. Die App greift später über die Variable `DATABASE_URL` des Dienstes zu. |
+| Noch nicht angelegt | App-Dienst und Medien-Bucket: kommen in Etappe 3 mit `apps/lollis` und den Medien. |
+
 ## 27.11.2026 – Start Etappe 1
 
 | Thema | Entscheid | Begründung |
