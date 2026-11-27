@@ -47,11 +47,23 @@ export function toJson(data: Data): Data {
   return JSON.parse(JSON.stringify(data)) as Data;
 }
 
-export function parseSnapshot(value: unknown): Snapshot | undefined {
-  if (value && typeof value === "object" && "locales" in value && typeof value.locales === "object" && value.locales) {
-    return value as Snapshot;
+/**
+ * Liest einen gespeicherten Stand. Stammt er aus der Zeit ohne Mehrsprachigkeit (Schlüssel `_`),
+ * gilt er für die Standardsprache – so bleiben Entwürfe und Versionen nach dem Einschalten
+ * der Sprachen lesbar und wiederherstellbar.
+ */
+export function parseSnapshot(value: unknown, defaultLocale?: string): Snapshot | undefined {
+  if (!(value && typeof value === "object" && "locales" in value && typeof value.locales === "object" && value.locales)) {
+    return undefined;
   }
-  return undefined;
+  const snapshot = value as Snapshot;
+  const legacy = snapshot.locales[NO_LOCALE_KEY];
+  if (!defaultLocale || !legacy) {
+    return snapshot;
+  }
+  const locales: Record<string, Data> = Object.fromEntries(Object.entries(snapshot.locales).filter(([key]) => key !== NO_LOCALE_KEY));
+  locales[defaultLocale] ??= legacy;
+  return { locales };
 }
 
 /** Felder auf oberster Ebene, die nicht übersetzbar sind (gelten für alle Sprachen gleich). */
@@ -102,7 +114,7 @@ export async function workingData(
   row: Row,
   locale: string | undefined,
 ): Promise<{ data: Data; draft: Snapshot | undefined }> {
-  const draft = parseSnapshot(row.draft);
+  const draft = parseSnapshot(row.draft, ctx.cms.localization?.defaultLocale);
   const [stored] = await assembleDocs(executor, ctx.cms.tables, ctx.entity.plan, [row], { locale, fallback: undefined });
   const fromTables = stored ?? {};
   if (!draft) {
@@ -214,7 +226,7 @@ export async function loadVersion(ctx: EntityContext, executor: Executor, id: st
     .select({ snapshot: column(versions, "snapshot") })
     .from(versions.table)
     .where(sql`${column(versions, "id")} = ${versionId} AND ${column(versions, "parent_id")} = ${id}`)) as { snapshot: unknown }[];
-  return parseSnapshot(rows[0]?.snapshot);
+  return parseSnapshot(rows[0]?.snapshot, ctx.cms.localization?.defaultLocale);
 }
 
 /** Systemspalten, die nach dem Veröffentlichen gelten. */
@@ -240,7 +252,7 @@ export async function ownedMediaIds(ctx: EntityContext, executor: Executor, row:
     return [];
   }
   const snapshots: Snapshot[] = [await readSnapshot(ctx, executor, row)];
-  const draft = parseSnapshot(row.draft);
+  const draft = parseSnapshot(row.draft, ctx.cms.localization?.defaultLocale);
   if (draft) {
     snapshots.push(draft);
   }
@@ -252,7 +264,7 @@ export async function ownedMediaIds(ctx: EntityContext, executor: Executor, row:
       .from(versions.table)
       .where(eq(column(versions, "parent_id"), row.id as string))) as { snapshot: unknown }[];
     for (const version of rows) {
-      const snapshot = parseSnapshot(version.snapshot);
+      const snapshot = parseSnapshot(version.snapshot, ctx.cms.localization?.defaultLocale);
       if (snapshot) {
         snapshots.push(snapshot);
       }

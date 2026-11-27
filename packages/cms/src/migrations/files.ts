@@ -94,7 +94,7 @@ export async function generateMigration(
   if (!previous && existing.length > 0) {
     throw new MigrationError(`Im Ordner «${dir}» liegen Migrationen, aber ${SNAPSHOT_FILE} fehlt.`);
   }
-  const diff = diffSchemas(previous, config.model.schema, options.renames);
+  const diff = diffSchemas(previous, config.model.schema, options.renames, { defaultLocale: config.localization?.defaultLocale });
   if (diff.statements.length === 0) {
     return { file: undefined, diff };
   }
@@ -131,7 +131,7 @@ export async function generateMigration(
 /** Prüft, ob die eingecheckten Migrationen zur Konfiguration passen (für CI). */
 export async function checkMigrations(config: CmsConfig, dir: string): Promise<MigrationDiff> {
   const previous = await readSnapshot(dir);
-  return diffSchemas(previous, config.model.schema);
+  return diffSchemas(previous, config.model.schema, {}, { defaultLocale: config.localization?.defaultLocale });
 }
 
 function sanitizeName(name: string): string {

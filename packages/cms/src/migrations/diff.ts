@@ -1,5 +1,5 @@
 import { MigrationError } from "../errors.js";
-import { quoteIdent } from "../model/naming.js";
+import { quoteIdent, quoteLiteral } from "../model/naming.js";
 import type {
   CheckModel,
   ColumnModel,
@@ -30,14 +30,28 @@ export interface MigrationDiff {
   warnings: string[];
 }
 
+export interface DiffOptions {
+  /**
+   * Standardsprache des Projekts. Werden Felder übersetzbar, wandern ihre Werte in die
+   * Sprachtabelle (als Standardsprache), statt gelöscht und leer neu angelegt zu werden.
+   */
+  defaultLocale?: string | undefined;
+}
+
 interface Phases {
   drops: string[];
   renames: string[];
   removals: string[];
   creates: string[];
   constraints: string[];
+  /** Daten verschieben (Felder werden übersetzbar). */
+  moves: string[];
+  /** Spalten, deren Daten verschoben wurden, erst danach entfernen. */
+  lateRemovals: string[];
   foreignKeys: string[];
 }
+
+const LOCALE_SYSTEM_COLUMNS = new Set(["id", "parent_id", "locale"]);
 
 /**
  * Wird eine Haupttabelle umbenannt, folgen ihre abgeleiteten Tabellen (`<tabelle>_versions`,
@@ -70,10 +84,11 @@ export function diffSchemas(
   prev: SchemaModel | undefined,
   next: SchemaModel,
   hints: RenameHints = {},
+  options: DiffOptions = {},
 ): MigrationDiff {
   const prevTables = new Map((prev?.tables ?? []).map((table) => [table.name, table]));
   const nextTables = new Map(next.tables.map((table) => [table.name, table]));
-  const phases: Phases = { drops: [], renames: [], removals: [], creates: [], constraints: [], foreignKeys: [] };
+  const phases: Phases = { drops: [], renames: [], removals: [], creates: [], constraints: [], moves: [], lateRemovals: [], foreignKeys: [] };
   const dataLoss: string[] = [];
   const warnings: string[] = [];
 
@@ -94,6 +109,46 @@ export function diffSchemas(
   const renamedTo = new Map([...tableRenames].map(([from, to]) => [to, from]));
   const mapTable = (name: string): string => tableRenames.get(name) ?? name;
 
+  // Felder, die übersetzbar werden: Spalte verschwindet aus der Haupttabelle und erscheint
+  // gleich benannt und gleich typisiert in `<tabelle>_locales` → Werte als Standardsprache übernehmen.
+  const moved = new Map<string, Set<string>>();
+  if (prev && options.defaultLocale) {
+    for (const localesTable of next.tables) {
+      const parent = localesTable.foreignKeys.find((fk) => fk.columns.join(",") === "parent_id" && fk.onDelete === "cascade");
+      if (!localesTable.name.endsWith("_locales") || !parent || !localesTable.columns.some((column) => column.name === "locale")) {
+        continue;
+      }
+      const nextMain = nextTables.get(parent.refTable);
+      const prevMain = prevTables.get(renamedTo.get(parent.refTable) ?? parent.refTable);
+      if (!nextMain || !prevMain) {
+        continue;
+      }
+      const prevLocales = prevTables.get(renamedTo.get(localesTable.name) ?? localesTable.name);
+      const columns = localesTable.columns
+        .filter(
+          (column) =>
+            !LOCALE_SYSTEM_COLUMNS.has(column.name) &&
+            !prevLocales?.columns.some((existing) => existing.name === column.name) &&
+            !nextMain.columns.some((existing) => existing.name === column.name) &&
+            prevMain.columns.some((existing) => existing.name === column.name && existing.type === column.type),
+        )
+        .map((column) => column.name);
+      if (columns.length === 0) {
+        continue;
+      }
+      moved.set(nextMain.name, new Set(columns));
+      const list = columns.map(quoteIdent).join(", ");
+      phases.moves.push(
+        `INSERT INTO ${quoteIdent(localesTable.name)} ("id", "parent_id", "locale", ${list})\n` +
+          `SELECT uuidv7(), "id", ${quoteLiteral(options.defaultLocale)}, ${list} FROM ${quoteIdent(nextMain.name)}\n` +
+          `ON CONFLICT ("parent_id", "locale") DO UPDATE SET ${columns.map((name) => `${quoteIdent(name)} = EXCLUDED.${quoteIdent(name)}`).join(", ")};`,
+      );
+      warnings.push(
+        `${columns.map((name) => `«${nextMain.name}.${name}»`).join(", ")} werden übersetzbar: Die Werte gehen als Sprache «${options.defaultLocale}» nach «${localesTable.name}».`,
+      );
+    }
+  }
+
   const usedColumnHints = new Set<string>();
   for (const nextTable of next.tables) {
     const prevName = renamedTo.get(nextTable.name) ?? nextTable.name;
@@ -112,6 +167,8 @@ export function diffSchemas(
       continue;
     }
     diffTable(prevTable, nextTable, {
+      moved: moved.get(nextTable.name) ?? new Set(),
+      defaultLocale: options.defaultLocale,
       hints: hints.columns ?? {},
       usedColumnHints,
       mapTable,
@@ -146,6 +203,8 @@ export function diffSchemas(
       ...phases.removals,
       ...phases.creates,
       ...phases.constraints,
+      ...phases.moves,
+      ...phases.lateRemovals,
       ...phases.foreignKeys,
     ],
     dataLoss,
@@ -154,6 +213,9 @@ export function diffSchemas(
 }
 
 interface TableDiffContext {
+  /** Spalten, deren Werte in die Sprachtabelle verschoben werden. */
+  moved: ReadonlySet<string>;
+  defaultLocale: string | undefined;
   hints: Readonly<Record<string, string>>;
   usedColumnHints: Set<string>;
   mapTable: (name: string) => string;
@@ -244,7 +306,9 @@ function diffTable(prevTable: TableModel, nextTable: TableModel, ctx: TableDiffC
   );
 
   for (const [name] of prevColumns) {
-    if (!nextColumns.has(name)) {
+    if (!nextColumns.has(name) && ctx.moved.has(name)) {
+      phases.lateRemovals.push(sql.dropColumn(table, name));
+    } else if (!nextColumns.has(name)) {
       phases.removals.push(sql.dropColumn(table, name));
       ctx.dataLoss.push(`Spalte «${table}.${name}» wird gelöscht.`);
     }
@@ -252,6 +316,12 @@ function diffTable(prevTable: TableModel, nextTable: TableModel, ctx: TableDiffC
 
   for (const nextColumn of nextTable.columns) {
     const prevColumn = prevColumns.get(nextColumn.name);
+    if (!prevColumn && nextColumn.name === "locale" && nextColumn.notNull && nextColumn.default === undefined && ctx.defaultLocale) {
+      // Liste oder Verknüpfung wird übersetzbar: vorhandene Zeilen gehören zur Standardsprache.
+      phases.creates.push(sql.addColumn(table, { ...nextColumn, default: quoteLiteral(ctx.defaultLocale) }));
+      phases.creates.push(sql.alterColumnDefault(table, nextColumn.name, undefined));
+      continue;
+    }
     if (!prevColumn) {
       phases.creates.push(sql.addColumn(table, nextColumn));
       if (nextColumn.notNull && nextColumn.default === undefined) {

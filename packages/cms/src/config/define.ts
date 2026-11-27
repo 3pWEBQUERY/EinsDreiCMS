@@ -30,6 +30,12 @@ export interface CollectionConfig<Slug extends string = string, F extends Fields
   readonly access?: CollectionAccess;
   /** Darstellung im Verwaltungsbereich. */
   readonly admin?: CollectionAdmin;
+  /**
+   * Adresse eines veröffentlichten Eintrags auf der Website, mit Sprachpräfix (z. B. `/fr/prix`);
+   * `null`, wenn der Eintrag keine eigene Seite hat. Ändert sich die Adresse beim Veröffentlichen,
+   * legt der Kern eine Weiterleitung an (siehe `redirects` in `defineConfig`).
+   */
+  readonly url?: (doc: Readonly<Record<string, unknown>>, context: { readonly locale: string | undefined }) => string | null;
 }
 
 export interface CollectionAdmin<K extends string = string> {
@@ -83,6 +89,19 @@ export interface CmsConfigInput<
   readonly localization?: LocalizationConfig;
   readonly auth?: AuthConfig;
   readonly media?: MediaConfig;
+  /** Inhaltstyp für Weiterleitungen: Ändert sich die Adresse eines Eintrags, entsteht dort automatisch eine. */
+  readonly redirects?: RedirectsConfig;
+}
+
+export interface RedirectsConfig {
+  /** Slug des Inhaltstyps, z. B. `redirects`. */
+  readonly collection: string;
+  /** Textfeld mit der alten Adresse (eindeutig). Standard: `from`. */
+  readonly from?: string;
+  /** Textfeld mit dem Ziel. Standard: `to`. */
+  readonly to?: string;
+  /** Ja/Nein-Feld «dauerhaft» (optional). Standard: `permanent`, falls vorhanden. */
+  readonly permanent?: string;
 }
 
 export interface CmsConfig<
@@ -96,6 +115,7 @@ export interface CmsConfig<
   readonly roles: Readonly<Record<string, RoleConfig>>;
   readonly session: { readonly idleHours: number; readonly maxDays: number };
   readonly media: { readonly access: Required<MediaAccess> };
+  readonly redirects: RedirectsConfig | undefined;
   /** Abgeleitetes Datenbankmodell (Tabellen, Spalten, Speicherplan pro Feld). */
   readonly model: BuiltModel;
 }
@@ -129,6 +149,7 @@ export function defineConfig<
 >(input: CmsConfigInput<C, G>): CmsConfig<C, G> {
   const globals = (input.globals ?? []) as G;
   validateConfig(input.collections, globals, input.localization);
+  validateRedirects(input.collections, input.redirects);
   const roles = { ...BUILT_IN_ROLES, ...input.auth?.roles };
   for (const role of Object.keys(roles)) {
     if (!ROLE_PATTERN.test(role)) {
@@ -147,6 +168,7 @@ export function defineConfig<
     roles,
     session,
     media: { access: { ...DEFAULT_MEDIA_ACCESS, ...input.media?.access } },
+    redirects: input.redirects,
     model,
   };
 }
@@ -227,6 +249,28 @@ function validateConfig(
       collectionSlugs,
       localization,
     });
+  }
+}
+
+function validateRedirects(collections: readonly CollectionConfig[], redirects: RedirectsConfig | undefined): void {
+  if (!redirects) {
+    return;
+  }
+  const target = collections.find((collection) => collection.slug === redirects.collection);
+  if (!target) {
+    throw new ConfigError(`Weiterleitungen: Inhaltstyp «${redirects.collection}» gibt es nicht.`);
+  }
+  for (const [role, name] of [
+    ["from", redirects.from ?? "from"],
+    ["to", redirects.to ?? "to"],
+  ] as const) {
+    const definition = target.fields[name];
+    if (definition?.type !== "text" || definition.localized) {
+      throw new ConfigError(`Weiterleitungen: «${name}» (${role}) muss ein nicht übersetzbares Textfeld in «${target.slug}» sein.`);
+    }
+  }
+  if (redirects.permanent !== undefined && target.fields[redirects.permanent]?.type !== "checkbox") {
+    throw new ConfigError(`Weiterleitungen: «${redirects.permanent}» muss ein Ja/Nein-Feld in «${target.slug}» sein.`);
   }
 }
 

@@ -9,6 +9,7 @@ import type { Mailer } from "../mail/mailer.js";
 import { MediaService, type MediaApi } from "../media/service.js";
 import type { MediaStorage, StoredFile } from "../media/storage.js";
 import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
+import { watchCollection, watchGlobal, watchMedia, type ChangeContext, type ChangeListener } from "./changes.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
 import { createTables, type Database } from "./executor.js";
@@ -101,6 +102,13 @@ export interface CreateCmsOptions {
   media?: CreateCmsMediaOptions;
   /** Fehler einer ruhenden Datenbankverbindung (z. B. Neustart der Datenbank) melden. */
   onDatabaseError?: (error: Error) => void;
+  /**
+   * Nach jeder gespeicherten Änderung (auch aus Verwaltung, Editor und REST), z. B. um den
+   * Zwischenspeicher der Website gezielt zu erneuern. Fehler darin brechen das Speichern nicht ab.
+   */
+  onChange?: ChangeListener;
+  /** Fehler aus `onChange` oder beim automatischen Anlegen einer Weiterleitung. */
+  onChangeError?: (error: unknown) => void;
 }
 
 export function createCms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]>(
@@ -131,20 +139,50 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
   const context: CmsContext = { db, tables, localization: config.localization, media };
   const entityContexts = [...config.model.entities.values()].map((entity) => new EntityContext(context, entity));
 
-  const scoped = (actor: Actor): ScopedCms<C, G> => {
+  const report = (error: unknown) => {
+    options.onChangeError?.(error);
+  };
+  const raw = (actor: Actor): Record<string, CollectionStore> => {
     const collections: Record<string, CollectionStore> = {};
-    const globals: Record<string, GlobalStore> = {};
     for (const entityContext of entityContexts) {
       if (entityContext.entity.kind === "collection") {
         collections[entityContext.entity.slug] = new CollectionStore(entityContext, actor);
-      } else {
-        globals[entityContext.entity.slug] = new GlobalStore(entityContext, actor);
+      }
+    }
+    return collections;
+  };
+  let systemRaw: Record<string, CollectionStore> | undefined;
+  const changes: ChangeContext = {
+    config,
+    system: () => (systemRaw ??= raw(SYSTEM_ACTOR)) as never,
+    notify: async (change) => {
+      try {
+        await options.onChange?.(change);
+      } catch (error) {
+        report(error);
+      }
+    },
+    report,
+  };
+  const collectionConfigs = new Map(config.collections.map((collection) => [collection.slug, collection]));
+
+  const scoped = (actor: Actor): ScopedCms<C, G> => {
+    const collections: Record<string, unknown> = {};
+    const globals: Record<string, unknown> = {};
+    for (const [slug, store] of Object.entries(raw(actor))) {
+      const definition = collectionConfigs.get(slug);
+      collections[slug] = definition ? watchCollection(store as never, definition, changes) : store;
+    }
+    for (const entityContext of entityContexts) {
+      if (entityContext.entity.kind === "global") {
+        const store = new GlobalStore(entityContext, actor);
+        globals[entityContext.entity.slug] = watchGlobal(store as never, entityContext.entity.slug, entityContext.entity.drafts, changes);
       }
     }
     return {
       collections: collections as unknown as CollectionsApi<C>,
       globals: globals as unknown as GlobalsApi<G>,
-      media: media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }),
+      media: watchMedia(media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }), changes),
     };
   };
 

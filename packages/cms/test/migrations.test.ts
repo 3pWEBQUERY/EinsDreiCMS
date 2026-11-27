@@ -87,6 +87,52 @@ describe("Migrationen", () => {
     await cms2.system.collections.faqs.update({ id: faq.id, data: { category: "anfahrt" } });
   });
 
+  it("macht Felder nachträglich übersetzbar: Werte, Listen, Entwürfe und Versionen gelten danach als Standardsprache", async () => {
+    const block = { slug: "text", version: 1, fields: { body: field.text() } } as const;
+    const fields = (localized: boolean) => ({
+      title: field.text({ required: true, localized }),
+      slug: field.text({ required: true, unique: true, localized }),
+      order: field.number({ integer: true }),
+      tags: field.list({ localized, fields: { text: field.text() } }),
+      content: field.blocks({ localized, blocks: [block] }),
+    });
+    const before = defineConfig({ collections: [defineCollection({ slug: "pages", drafts: true, fields: fields(false) })] });
+    await generateMigration(before, migrations.dir);
+    await runMigrations(database.pool, migrations.dir);
+    const cms1 = testCms(before, database.pool);
+    const page = await cms1.system.collections.pages.create({
+      status: "published",
+      data: { title: "Preise", slug: "preise", order: 2, tags: [{ text: "Bar" }], content: [{ type: "text", body: "Alt" }] },
+    });
+    await cms1.system.collections.pages.update({ id: page.id, status: "published", data: { content: [{ type: "text", body: "Version 2" }] } });
+    await cms1.system.collections.pages.update({ id: page.id, data: { title: "Preise (Entwurf)" } });
+
+    const after = defineConfig({
+      collections: [defineCollection({ slug: "pages", drafts: true, fields: fields(true) })],
+      localization: { locales: [{ code: "de", label: "Deutsch" }, { code: "fr", label: "Français" }], defaultLocale: "de" },
+    });
+    const result = await generateMigration(after, migrations.dir, { name: "sprachen" });
+    expect(result.diff.dataLoss).toEqual([]);
+    await runMigrations(database.pool, migrations.dir);
+    const cms2 = testCms(after, database.pool);
+    const pages = cms2.system.collections.pages;
+
+    const live = await pages.findById(page.id, { locale: "de" });
+    expect(live).toMatchObject({ title: "Preise", slug: "preise", order: 2, tags: [{ text: "Bar" }], content: [{ type: "text", body: "Version 2" }] });
+    expect((await pages.findById(page.id, { locale: "de", draft: true }))?.title).toBe("Preise (Entwurf)");
+    // Französisch fällt auf Deutsch zurück, bis es übersetzt ist; danach eigene Werte.
+    expect((await pages.findById(page.id, { locale: "fr" }))?.title).toBe("Preise");
+    await pages.update({ id: page.id, locale: "fr", status: "published", data: { title: "Prix", slug: "prix", tags: [{ text: "Espèces" }] } });
+    expect(await pages.findById(page.id, { locale: "fr" })).toMatchObject({ title: "Prix", slug: "prix", tags: [{ text: "Espèces" }], order: 2 });
+    expect((await pages.findById(page.id, { locale: "de", draft: true }))?.title).toBe("Preise (Entwurf)");
+    // Alte Version (aus der Zeit ohne Sprachen) lässt sich zurückholen.
+    const versions = await pages.versions(page.id);
+    const first = versions.at(-1);
+    expect(first?.number).toBe(1);
+    await pages.restoreVersion(page.id, first?.id ?? "");
+    expect((await pages.findById(page.id, { locale: "de", draft: true }))?.content).toMatchObject([{ type: "text", body: "Alt" }]);
+  });
+
   it("löscht Spalten und Tabellen nur mit ausdrücklicher Erlaubnis", async () => {
     await generateMigration(v1, migrations.dir);
     const v2 = defineConfig({

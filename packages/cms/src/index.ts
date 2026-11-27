@@ -49,6 +49,7 @@ export {
   type LocaleConfig,
   type LocalizationConfig,
   type MediaConfig,
+  type RedirectsConfig,
 } from "./config/define.js";
 export { clientFields, clientSchema, type ClientEntitySchema } from "./config/client.js";
 export {
@@ -96,6 +97,7 @@ export {
   type GlobalsApi,
   type ScopedCms,
 } from "./data/client.js";
+export type { ChangeListener, ContentChange } from "./data/changes.js";
 export type {
   CollectionApi,
   CountOptions,

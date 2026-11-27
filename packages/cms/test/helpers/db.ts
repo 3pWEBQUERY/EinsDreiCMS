@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import type { CmsConfig, CollectionConfig, GlobalConfig } from "../../src/config/define.js";
-import { createCms, type CreateCmsMediaOptions } from "../../src/data/client.js";
+import { createCms, type CreateCmsMediaOptions, type CreateCmsOptions } from "../../src/data/client.js";
 import { OutboxMailer } from "../../src/mail/mailer.js";
 import { generateMigration } from "../../src/migrations/files.js";
 import { runMigrations } from "../../src/migrations/runner.js";
@@ -64,6 +64,7 @@ export function testCms<C extends readonly CollectionConfig[], G extends readonl
   pool: pg.Pool,
   mailer = new OutboxMailer(),
   media?: CreateCmsMediaOptions,
+  extra: Pick<CreateCmsOptions, "onChange" | "onChangeError"> = {},
 ) {
   return createCms(config, {
     pool,
@@ -72,5 +73,6 @@ export function testCms<C extends readonly CollectionConfig[], G extends readonl
     siteName: "Testseite",
     mailer,
     ...(media ? { media } : {}),
+    ...extra,
   });
 }

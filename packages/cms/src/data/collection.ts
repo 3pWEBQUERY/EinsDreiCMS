@@ -355,7 +355,7 @@ export class CollectionStore implements CollectionApi<Fields> {
       if (row.status !== "published") {
         throw new StateError("Der Eintrag ist nicht veröffentlicht.");
       }
-      const draft = parseSnapshot(row.draft);
+      const draft = parseSnapshot(row.draft, this.ctx.cms.localization?.defaultLocale);
       const system = { status: "draft", updated_at: new Date(), draft: null, draft_updated_at: null, draft_author_id: null };
       if (draft) {
         await applySnapshot(this.ctx, tx, id, draft, system);
