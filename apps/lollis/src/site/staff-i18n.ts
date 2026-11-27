@@ -27,6 +27,10 @@ const EN: Record<string, string> = {
   Überschrift: "Heading",
   "Überschrift (optional)": "Heading (optional)",
   Wochenplan: "Weekly plan",
+  Formular: "Form",
+  Beitrag: "Post",
+  "Blog: Noch keine Beiträge veröffentlicht – erfassen in der Verwaltung unter «Blog». Für Besucher unsichtbar.":
+    "Blog: no posts published yet – add them in the admin under «Blog». Not visible to visitors.",
   "Happy Hour: Noch keine Angebote – erfassen unter «Aktionen». Für Besucher unsichtbar.":
     "Happy hour: no offers yet – add them under «Promotions». Not visible to visitors.",
   "Happy Hour ist ausgeschaltet – einschalten unter «Aktionen». Für Besucher unsichtbar.":

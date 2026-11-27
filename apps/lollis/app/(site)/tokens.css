@@ -22,6 +22,7 @@
   --hero-shade: rgb(18 16 19 / 72%);
   --backdrop: rgb(18 16 19 / 55%);
   --image-placeholder: #241f25;
+  --danger: #ff8f8f;
 }
 
 :root[data-theme="light"] {
@@ -43,6 +44,7 @@
   --hero-shade: rgb(18 16 19 / 72%);
   --backdrop: rgb(250 246 242 / 45%);
   --image-placeholder: #efe7e0;
+  --danger: #b3261e;
 }
 
 /* Ohne JavaScript: Geräteeinstellung. Mit JavaScript setzt das Inline-Skript data-theme. */
@@ -62,6 +64,7 @@
     --gold-text: #866535;
     --backdrop: rgb(250 246 242 / 45%);
     --image-placeholder: #efe7e0;
+    --danger: #b3261e;
   }
 }
 

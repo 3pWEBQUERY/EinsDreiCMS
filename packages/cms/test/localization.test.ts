@@ -115,6 +115,22 @@ describe("Mehrsprachigkeit im Datenmodell", () => {
     expect((await pages.findById(page.id, { locale: "fr", draft: true }))?.hasDraft).toBe(false);
   });
 
+  it("eine Übersetzung ohne eigene Liste übernimmt beim Veröffentlichen die Liste der Standardsprache als Pflicht", async () => {
+    const strict = defineConfig({
+      collections: [defineCollection({ slug: "forms", fields: { title: field.text({ localized: true }), rows: field.list({ localized: true, minRows: 1, fields: { label: field.text() } }) } })],
+      localization: { locales: [{ code: "de", label: "Deutsch" }, { code: "fr", label: "Français" }], defaultLocale: "de" },
+    });
+    const db = await createTestDatabase();
+    const dir = await tempDir();
+    await migrate(strict, db.pool, dir.dir);
+    const local = testCms(strict, db.pool);
+    const form = await local.system.collections.forms.create({ status: "published", data: { title: "Kontakt", rows: [{ label: "Name" }] } });
+    await local.system.collections.forms.update({ id: form.id, locale: "fr", status: "published", data: { title: "Contact" } });
+    expect((await local.system.collections.forms.findById(form.id, { locale: "fr" }))?.rows.map((row) => row.label)).toEqual(["Name"]);
+    await dir.remove();
+    await db.drop();
+  });
+
   it("übersetzt auch Einzeleinträge", async () => {
     await cms.system.globals.notice.update({ data: { text: "Zutritt ab 18 Jahren" }, status: "published" });
     await cms.system.globals.notice.update({ locale: "fr", data: { text: "Accès dès 18 ans" } });

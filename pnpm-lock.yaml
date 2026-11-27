@@ -44,6 +44,12 @@ importers:
       '@einsdrei/cms-editor':
         specifier: workspace:*
         version: link:../../packages/cms-editor
+      '@einsdrei/cms-module-blog':
+        specifier: workspace:*
+        version: link:../../packages/cms-module-blog
+      '@einsdrei/cms-module-forms':
+        specifier: workspace:*
+        version: link:../../packages/cms-module-forms
       '@fontsource-variable/fraunces':
         specifier: 5.3.0
         version: 5.3.0

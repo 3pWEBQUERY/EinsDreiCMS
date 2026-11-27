@@ -90,7 +90,8 @@ describe("Nach dem Speichern: Weiterleitungen und Benachrichtigung", () => {
     expect((await cms.contentVersions())["collection:pages"]).toBe(before["collection:pages"]);
     await other.system.collections.pages.update({ id: page.id, status: "published", data: {} });
     const after = await cms.contentVersions();
-    expect(after["collection:pages"]).toBe((before["collection:pages"] ?? 0) + 1);
+    const counter = (value: string | undefined) => Number((value ?? "0").split(".")[0]);
+    expect(counter(after["collection:pages"])).toBe(counter(before["collection:pages"]) + 1);
     expect(after["collection:redirects"]).toBe(before["collection:redirects"]);
   });
 

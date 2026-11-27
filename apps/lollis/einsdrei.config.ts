@@ -6,6 +6,8 @@
  * Kundenstimmen und Stellen sind eigene Inhaltstypen, die Blöcke darstellen.
  */
 import { defineCollection, defineConfig, defineGlobal, field, type LocalizedText } from "@einsdrei/cms";
+import { blogModule } from "@einsdrei/cms-module-blog";
+import { formsModule } from "@einsdrei/cms-module-forms";
 import { pageBlocks } from "./blocks/definitions";
 
 /** Sprachen der öffentlichen Seite. Deutsch steht ohne Präfix (/preise), die anderen mit (/fr/preise). */
@@ -259,6 +261,8 @@ const ageGate = defineGlobal({
 export default defineConfig({
   collections: [pages, profiles, services, faqs, testimonials, jobs, redirects],
   globals: [company, promotions, navigation, ageGate],
+  // Module: Formulare (Kontakt, Bewerbung, Eingangsliste «Anfragen») und Blog unter /blog.
+  modules: [formsModule(), blogModule({ url: (slug, locale) => localePath(locale, `/blog/${slug}`) })],
   localization: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE },
   // Ändert sich die Adresse einer Seite oder eines Profils, entsteht hier automatisch eine Weiterleitung.
   redirects: { collection: "redirects" },

@@ -128,4 +128,24 @@ export const jobs = defineBlock({
   fields: { heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }) },
 });
 
-export const pageBlocks = [hero, text, imageText, gallery, profiles, happyHour, testimonials, visit, prices, faqs, jobs] as const;
+/** Formular aus dem Modul Formulare (z. B. Kontakt, Bewerbung). */
+export const form = defineBlock({
+  slug: "form",
+  label: { de: "Formular", en: "Form" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    form: field.relationship({ label: { de: "Formular", en: "Form" }, to: "forms", required: true }),
+  },
+});
+
+/** Neueste Beiträge aus dem Modul Blog. */
+export const posts = defineBlock({
+  slug: "posts",
+  label: { de: "Neueste Beiträge", en: "Latest posts" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    limit: field.number({ label: { de: "Anzahl", en: "Number" }, integer: true, min: 1, max: 12, defaultValue: 3 }),
+  },
+});
+
+export const pageBlocks = [hero, text, imageText, gallery, profiles, happyHour, testimonials, visit, prices, faqs, jobs, form, posts] as const;

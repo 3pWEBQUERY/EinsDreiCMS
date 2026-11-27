@@ -128,7 +128,7 @@ export class GlobalStore implements GlobalApi<Fields> {
           let clean: Data;
           if (this.ctx.hasLocalizedFields && locale !== defaultLocale && row) {
             const fallbackBase = (await workingData(this.ctx, tx, row, defaultLocale)).data;
-            const withFallback = { ...fallbackBase, ...Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null)) };
+            const withFallback = { ...fallbackBase, ...Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== null && !(Array.isArray(value) && value.length === 0))) };
             this.ctx.validate("publish", withFallback);
             clean = this.ctx.validate("draft", merged);
           } else {

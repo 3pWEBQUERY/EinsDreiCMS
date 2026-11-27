@@ -1402,3 +1402,200 @@ h1.l-section__title {
 .l-profile {
   margin-bottom: var(--section-gap);
 }
+
+/* ───────── Formulare (Modul Formulare) ───────── */
+
+.l-form {
+  display: grid;
+  gap: var(--space-6);
+  max-width: var(--measure);
+  margin-top: var(--space-8);
+}
+
+.l-form__summary {
+  padding: var(--space-4) var(--space-5);
+  border: var(--border) solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.l-form__summary p {
+  margin: 0 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+
+.l-form__summary ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.l-form__summary a {
+  color: var(--text);
+}
+
+.l-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.l-field__label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.l-field__optional,
+.l-field__hint {
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+}
+
+.l-field__hint,
+.l-field__error {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.l-field__error {
+  color: var(--danger);
+}
+
+.l-input {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.l-input--area {
+  min-height: calc(var(--control-height) * 3);
+  resize: vertical;
+}
+
+.l-input[aria-invalid="true"],
+.l-check[aria-invalid="true"] {
+  border-color: var(--danger);
+  outline: var(--border) solid var(--danger);
+}
+
+.l-field--check {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  column-gap: var(--space-3);
+}
+
+.l-field--check .l-field__hint,
+.l-field--check .l-field__error {
+  grid-column: 2;
+}
+
+.l-check {
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: var(--space-1) 0 0;
+  accent-color: var(--accent);
+}
+
+.l-form__status:empty {
+  display: none;
+}
+
+.l-form__status {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border) solid var(--gold);
+  border-radius: var(--radius);
+}
+
+.l-form__problem {
+  margin: 0;
+  color: var(--danger);
+}
+
+.l-form .l-button {
+  justify-self: start;
+}
+
+/* ───────── Blog (Modul Blog) ───────── */
+
+.l-posts {
+  display: grid;
+  gap: var(--space-8);
+}
+
+@media (width >= 768px) {
+  .l-posts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1100px) {
+  .l-posts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.l-post-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.l-post-card__image {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--image-placeholder);
+}
+
+.l-post-card__body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.l-post-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--leading-heading);
+}
+
+.l-post-card__title a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.l-post-card__title a:hover {
+  text-decoration: underline;
+}
+
+.l-post-card__excerpt {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.l-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-12);
+}
+
+.l-post .l-back {
+  display: inline-flex;
+  margin: var(--space-8) var(--gutter) 0;
+}
+
+.l-post__cover {
+  max-width: var(--content);
+  margin: var(--space-12) auto 0;
+  padding: 0 var(--gutter);
+}
+
+.l-post__image {
+  width: 100%;
+  border-radius: var(--radius);
+}

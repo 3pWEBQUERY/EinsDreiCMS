@@ -2808,6 +2808,1206 @@
       "checks": []
     },
     {
+      "name": "forms",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "recipients",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "forms_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "forms_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "forms_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "forms_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "forms_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "forms_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "forms_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "intro",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "submit_label",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "success_message",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "forms_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "forms_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "forms",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "forms_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "forms_fields",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "notNull": true,
+          "default": "false"
+        },
+        {
+          "name": "hint",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "options",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "forms_fields_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "forms_fields_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "forms",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "forms_fields_parent_id_locale_position_idx",
+          "columns": [
+            "parent_id",
+            "locale",
+            "position"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "forms_fields_type_check",
+          "expression": "\"type\" IN ('text', 'email', 'tel', 'textarea', 'checkbox', 'select')"
+        }
+      ]
+    },
+    {
+      "name": "forms_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "forms_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "forms_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "forms",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "forms_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "forms_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "form_submissions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "form_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "language",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "done",
+          "type": "boolean",
+          "notNull": true,
+          "default": "false"
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "form_submissions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "form_submissions_form_id_fkey",
+          "columns": [
+            "form_id"
+          ],
+          "refTable": "forms",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "form_submissions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "form_submissions_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "form_submissions_form_id_idx",
+          "columns": [
+            "form_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "form_submissions_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "form_submissions_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "form_submissions_values",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "value",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "form_submissions_values_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "form_submissions_values_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "form_submissions",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "form_submissions_values_parent_id_position_idx",
+          "columns": [
+            "parent_id",
+            "position"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "form_submissions_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "form_submissions_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "form_submissions_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "form_submissions",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "form_submissions_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "form_submissions_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "posts",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "notNull": false
+        },
+        {
+          "name": "category_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "cover_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "posts_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "posts_category_id_fkey",
+          "columns": [
+            "category_id"
+          ],
+          "refTable": "post_categories",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_cover_id_fkey",
+          "columns": [
+            "cover_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "posts_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "posts_date_idx",
+          "columns": [
+            "date"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_category_id_idx",
+          "columns": [
+            "category_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_cover_id_idx",
+          "columns": [
+            "cover_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "posts_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "posts_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "excerpt",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "body",
+          "type": "jsonb",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "posts_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "posts_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "posts",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "posts_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "posts_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "posts_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "posts_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "posts",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "posts_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "posts_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "post_categories",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "post_categories_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "post_categories_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "post_categories_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "post_categories_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "post_categories_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "post_categories_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "post_categories_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "post_categories_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "post_categories_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "post_categories",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "post_categories_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "post_categories_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "post_categories_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "post_categories_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "post_categories",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "post_categories_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "post_categories_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
       "name": "company",
       "columns": [
         {

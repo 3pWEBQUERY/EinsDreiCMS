@@ -46,11 +46,12 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   /** Rechte in der Mediathek. */
   mediaPermissions(user: AuthUser | null): MediaPermissions;
   /**
-   * Änderungsstand pro Inhaltstyp (`collection:pages`), Einzeleintrag (`global:company`) und Mediathek (`media`).
+   * Änderungsstand pro Inhaltstyp (`collection:pages`), Einzeleintrag (`global:company`) und Mediathek (`media`),
+   * als Kennzeichen (Zähler und Zeitpunkt der letzten Änderung).
    * Steigt bei jeder Änderung, die Besucher sehen – aus jedem Prozess (Website, Skripte, weitere Instanzen).
    * Als Teil des Schlüssels im Zwischenspeicher verwendet, ist ein Ergebnis veraltet, sobald sich ein Stand ändert.
    */
-  contentVersions(): Promise<Record<string, number>>;
+  contentVersions(): Promise<Record<string, string>>;
   /** Höchstgrösse einer hochgeladenen Datei in Bytes. */
   readonly mediaUploadLimit: number;
   /** Mediendatei für die Auslieferung; `null`, wenn es sie nicht gibt. */
@@ -260,8 +261,9 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     },
     readMediaFile: (key) => media.getFile(key),
     async contentVersions() {
-      const result = await db.execute<{ key: string; version: number }>(sql`SELECT "key", "version" FROM ${CHANGES}`);
-      return Object.fromEntries(result.rows.map((row) => [row.key, row.version]));
+      // Zähler plus Zeitpunkt: eindeutig auch nach dem Zurückspielen einer Sicherung oder einer neu angelegten Datenbank.
+      const result = await db.execute<{ key: string; version: number; changed_at: Date | string }>(sql`SELECT "key", "version", "changed_at" FROM ${CHANGES}`);
+      return Object.fromEntries(result.rows.map((row) => [row.key, `${String(row.version)}.${String(new Date(row.changed_at).getTime())}`]));
     },
     mediaUploadLimit: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
     auth,

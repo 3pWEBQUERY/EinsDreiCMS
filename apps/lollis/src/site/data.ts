@@ -4,6 +4,7 @@
  * Arbeitsstand (Entwürfe), ungespeichert, und erhalten den Live-Editor.
  */
 import { uiLocaleFromHeader } from "@einsdrei/cms";
+import { latestPosts, postBySlug } from "@einsdrei/cms-module-blog";
 import { createMarker, getEditorUser } from "@einsdrei/cms-editor";
 import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
@@ -77,7 +78,7 @@ function cached<A extends unknown[], R>(name: string, sources: string[], load: (
   const stored = unstable_cache((_version: string, ...args: A) => load(...args), ["lollis", name], { revalidate: 86_400 });
   return async (...args: A) => {
     const versions = await getVersions();
-    const version = keys.map((key) => `${key}=${String(versions[key] ?? 0)}`).join(",");
+    const version = keys.map((key) => `${key}=${versions[key] ?? "0"}`).join(",");
     return revive(await stored(version, ...args));
   };
 }
@@ -123,7 +124,7 @@ export const getSite = cache(async () => {
 export type Site = Awaited<ReturnType<typeof loadSite>>;
 
 /** Sprachen, in die ein Eintrag übersetzt ist (eigener Wert in `field`, ohne Rückfall); Deutsch immer. */
-async function translatedLocales(collection: "pages", id: string, field: "title"): Promise<Locale[]> {
+async function translatedLocales(collection: "pages" | "posts", id: string, field: "title"): Promise<Locale[]> {
   const result: Locale[] = [DEFAULT_LOCALE];
   for (const { code } of LOCALES) {
     if (code === DEFAULT_LOCALE) {
@@ -262,6 +263,50 @@ export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
+const formForVisitors = cached("form", ["collection:forms"], async (id: string, locale: Locale) => visitor().collections.forms.findById(id, { locale }));
+
+/** Formular (Modul Formulare) für einen Formular-Block; Bearbeitende sehen den Arbeitsstand. */
+export const getForm = cache(async (id: string) => {
+  const { api, staff, locale } = await reader();
+  return staff ? ((await api.collections.forms.findById(id, { draft: true, locale })) ?? null) : formForVisitors(id, locale);
+});
+
+export type Form = NonNullable<Awaited<ReturnType<typeof getForm>>>;
+
+const postsForVisitors = cached("posts", ["collection:posts", "collection:post-categories"], async (limit: number, page: number, _day: string, locale: Locale) => {
+  // `_day` gehört zum Schlüssel: Beiträge mit Datum «heute» erscheinen um Mitternacht.
+  return latestPosts(visitor(), { limit, page, locale });
+});
+
+/** Beitrag, wie ihn der Inhaltstyp des Moduls liefert. */
+export type Post = NonNullable<Awaited<ReturnType<typeof cms.system.collections.posts.findById>>>;
+
+/** Neueste veröffentlichte Beiträge (Modul Blog). */
+export async function getPosts(limit: number, page = 1): Promise<{ docs: Post[]; totalPages: number; page: number }> {
+  const { api, staff, locale } = await reader();
+  const result = staff ? await latestPosts(api, { limit, page, locale }) : await postsForVisitors(limit, page, today(), locale);
+  return result as unknown as { docs: Post[]; totalPages: number; page: number };
+}
+
+const postForVisitors = cached("post", ["collection:posts", "collection:post-categories"], async (slug: string, _day: string, locale: Locale) => {
+  const post = (await postBySlug(visitor(), slug, { locale })) as Post | null;
+  return post ? { post, translations: await translatedLocales("posts", post.id, "title") } : null;
+});
+
+/** Ein Beitrag mit den Sprachen, in die er übersetzt ist. */
+export const getPost = cache(async (slug: string) => {
+  const { api, staff, locale } = await reader();
+  if (!staff) {
+    return postForVisitors(slug, today(), locale);
+  }
+  const found = (await postBySlug(api, slug, { locale })) as Post | null;
+  if (!found) {
+    return null;
+  }
+  const post = (await api.collections.posts.findById(found.id, { draft: true, locale })) ?? found;
+  return { post, translations: await translatedLocales("posts", post.id, "title") };
+});
+
 /** Weiterleitung für eine alte Adresse (ohne Schrägstrich am Ende). */
 export const getRedirect = cached("redirect", ["collection:redirects"], async (path: string) => {
   const result = await visitor().collections.redirects.find({ where: { from: { equals: path } }, limit: 1 });
@@ -270,9 +315,10 @@ export const getRedirect = cached("redirect", ["collection:redirects"], async (p
 
 /** Veröffentlichte Seiten (pro übersetzter Sprache) und Profile (in allen Sprachen) für die Sitemap. */
 export async function getSitemapEntries() {
-  const [pages, profiles] = await Promise.all([
+  const [pages, profiles, posts] = await Promise.all([
     visitor().collections.pages.find({ pagination: false }),
     visitor().collections.profiles.find({ pagination: false }),
+    latestPosts(visitor(), { limit: 100 }),
   ]);
   const pageEntries = await Promise.all(
     pages.docs.map(async (page) => {
@@ -281,9 +327,14 @@ export async function getSitemapEntries() {
       return { path, locales, lastModified: page.updatedAt };
     }),
   );
+  const postEntries = await Promise.all(
+    (posts.docs as unknown as Post[]).map(async (post) => ({ path: `/blog/${post.slug ?? ""}`, locales: await translatedLocales("posts", post.id, "title"), lastModified: post.updatedAt })),
+  );
   const all = LOCALES.map((locale) => locale.code);
   return [
     ...pageEntries,
+    ...postEntries,
+    ...(posts.docs.length > 0 ? [{ path: "/blog", locales: all, lastModified: posts.docs[0]?.updatedAt ?? new Date() }] : []),
     ...profiles.docs.map((profile) => ({ path: `/girls/${profile.slug ?? ""}`, locales: all, lastModified: profile.updatedAt })),
   ].map((entry) => ({ ...entry, versions: entry.locales.map((code) => ({ locale: code, url: localePath(code, entry.path) })) }));
 }

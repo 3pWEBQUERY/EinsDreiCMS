@@ -10,7 +10,11 @@ import { Address, OpeningHours } from "../src/site/Footer";
 import { Picture } from "../src/site/Picture";
 import { RichText } from "../src/site/RichText";
 import type { Locale } from "../einsdrei.config";
+import { choiceOptions } from "@einsdrei/cms-module-forms";
+import { FormView } from "../src/site/FormView";
 import {
+  getForm,
+  getPosts,
   getFaqs,
   getJobs,
   getLocale,
@@ -22,6 +26,7 @@ import {
   presenceLabel,
   telHref,
   type Page,
+  type Post,
   type Profile,
   type Site,
 } from "../src/site/data";
@@ -496,6 +501,91 @@ async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
   );
 }
 
+async function FormBlock({ block, ctx }: { block: Of<"form">; ctx: Context }) {
+  const formId = block.form;
+  const form = formId ? await getForm(formId) : null;
+  if (!form) {
+    return null;
+  }
+  const ref = { collection: "forms", id: form.id };
+  return (
+    <Section className="l-section--text l-form-section" ctx={ctx}>
+      <Heading text={block.heading ?? form.title} first={ctx.first} mark={field(ctx, "heading", "Überschrift (optional)")} editable={ctx.mark.on} />
+      <div {...ctx.mark.entry(ref, { label: form.title ?? "Formular", status: form.status })}>
+        {form.intro ? <p className="l-section__intro">{form.intro}</p> : null}
+        <FormView
+          slug={form.slug ?? ""}
+          locale={ctx.locale}
+          submitLabel={form.submitLabel}
+          fields={form.fields.map((row) => ({
+            id: row.id,
+            label: row.label ?? "",
+            type: row.type ?? "text",
+            required: row.required,
+            hint: row.hint,
+            options: choiceOptions(row.options),
+          }))}
+          texts={{
+            optional: ctx.t("optional"),
+            send: ctx.t("send"),
+            sending: ctx.t("sending"),
+            errors: ctx.t("formErrors"),
+            error: ctx.t("formError"),
+            offline: ctx.t("formOffline"),
+            tooMany: ctx.t("formTooMany"),
+            failed: ctx.t("formFailed"),
+            choose: ctx.t("chooseOption"),
+          }}
+        />
+      </div>
+    </Section>
+  );
+}
+
+/** Karte eines Beitrags (Liste und Block «Neueste Beiträge»). */
+export function PostCard({ post, locale, t, mark, headingLevel = 3 }: { post: Post; locale: Locale; t: Translate; mark: Marker; headingLevel?: 2 | 3 }) {
+  const Title = headingLevel === 2 ? "h2" : "h3";
+  const date = post.date ? new Intl.DateTimeFormat(REGION[locale].intl, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${post.date}T00:00:00Z`)) : null;
+  const href = localizeHref(`/blog/${post.slug ?? ""}`, locale);
+  return (
+    <article className="l-post-card" {...mark.entry({ collection: "posts", id: post.id }, { label: post.title ?? "Beitrag", status: post.status })}>
+      {post.cover ? <Picture image={post.cover} sizes="(min-width: 960px) 360px, 100vw" className="l-post-card__image" decorative /> : null}
+      <div className="l-post-card__body">
+        {date ? <p className="l-label">{date}</p> : null}
+        <Title className="l-post-card__title">
+          <a href={href}>{post.title}</a>
+        </Title>
+        {post.excerpt ? <p className="l-post-card__excerpt">{post.excerpt}</p> : null}
+        <a className="l-more" href={href} aria-label={`${t("readMore")}: ${post.title ?? ""}`}>
+          {t("readMore")}
+          <ArrowRight className="l-icon l-icon--sm" aria-hidden />
+        </a>
+      </div>
+    </article>
+  );
+}
+
+async function PostsBlock({ block, ctx }: { block: Of<"posts">; ctx: Context }) {
+  const posts = await getPosts(block.limit ?? 3);
+  if (posts.docs.length === 0) {
+    return <Hidden ctx={ctx} label={block.heading ?? ctx.t("blog")} reason="Blog: Noch keine Beiträge veröffentlicht – erfassen in der Verwaltung unter «Blog». Für Besucher unsichtbar." />;
+  }
+  return (
+    <Section className="l-section--wide" label={block.heading ?? ctx.t("blog")} ctx={ctx}>
+      <Heading text={block.heading} first={ctx.first} mark={field(ctx, "heading", "Überschrift (optional)")} editable={ctx.mark.on} />
+      <div className="l-posts">
+        {posts.docs.map((post) => (
+          <PostCard key={post.id} post={post} locale={ctx.locale} t={ctx.t} mark={ctx.mark} headingLevel={block.heading ? 3 : 2} />
+        ))}
+      </div>
+      <a className="l-more" href={localizeHref("/blog", ctx.locale)}>
+        {ctx.t("backToBlog")}
+        <ArrowRight className="l-icon l-icon--sm" aria-hidden />
+      </a>
+    </Section>
+  );
+}
+
 export async function Blocks({ page, site, hasTitle = false }: { page: Page; site: Site; hasTitle?: boolean }) {
   const [mark, locale, staffLocale] = await Promise.all([getMarker(), getLocale(), getStaffLocale()]);
   const t = translator(locale);
@@ -530,6 +620,10 @@ export async function Blocks({ page, site, hasTitle = false }: { page: Page; sit
             return <Faqs key={block.id} block={block} ctx={ctx} />;
           case "jobs":
             return <Jobs key={block.id} block={block} ctx={ctx} />;
+          case "form":
+            return <FormBlock key={block.id} block={block} ctx={ctx} />;
+          case "posts":
+            return <PostsBlock key={block.id} block={block} ctx={ctx} />;
         }
       })}
     </>
