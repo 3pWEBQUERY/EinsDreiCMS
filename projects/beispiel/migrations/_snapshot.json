@@ -1,0 +1,1638 @@
+{
+  "version": 1,
+  "tables": [
+    {
+      "name": "einsdrei_users",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "password_hash",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "totp_secret",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "totp_enabled",
+          "type": "boolean",
+          "notNull": true,
+          "default": "false"
+        },
+        {
+          "name": "totp_last_step",
+          "type": "integer",
+          "notNull": false
+        },
+        {
+          "name": "disabled_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "last_login_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "ui_locale",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_users_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [],
+      "indexes": [
+        {
+          "name": "einsdrei_users_email_key",
+          "columns": [
+            "email"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_users_role_check",
+          "expression": "\"role\" IN ('admin', 'editor')"
+        },
+        {
+          "name": "einsdrei_users_email_check",
+          "expression": "\"email\" = lower(\"email\")"
+        }
+      ]
+    },
+    {
+      "name": "einsdrei_sessions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "token_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "notNull": true
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_sessions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_sessions_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_sessions_token_hash_key",
+          "columns": [
+            "token_hash"
+          ],
+          "unique": true
+        },
+        {
+          "name": "einsdrei_sessions_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "einsdrei_auth_tokens",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "token_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "notNull": true
+        },
+        {
+          "name": "used_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_auth_tokens_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_auth_tokens_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_auth_tokens_token_hash_key",
+          "columns": [
+            "token_hash"
+          ],
+          "unique": true
+        },
+        {
+          "name": "einsdrei_auth_tokens_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_auth_tokens_kind_check",
+          "expression": "\"kind\" IN ('invite', 'reset', 'two_factor')"
+        }
+      ]
+    },
+    {
+      "name": "einsdrei_api_tokens",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "token_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "token_prefix",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "notNull": true
+        },
+        {
+          "name": "last_used_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_api_tokens_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_api_tokens_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_api_tokens_token_hash_key",
+          "columns": [
+            "token_hash"
+          ],
+          "unique": true
+        },
+        {
+          "name": "einsdrei_api_tokens_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "einsdrei_recovery_codes",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "code_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "used_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_recovery_codes_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_recovery_codes_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_recovery_codes_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "einsdrei_login_events",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "success",
+          "type": "boolean",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_login_events_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_login_events_user_id_fkey",
+          "columns": [
+            "user_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_login_events_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": "einsdrei_login_events_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "einsdrei_rate_limits",
+      "columns": [
+        {
+          "name": "key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "window_start",
+          "type": "timestamptz",
+          "notNull": true
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_rate_limits_pkey",
+        "columns": [
+          "key"
+        ]
+      },
+      "foreignKeys": [],
+      "indexes": [],
+      "checks": []
+    },
+    {
+      "name": "einsdrei_media_folders",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_media_folders_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_media_folders_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "einsdrei_media_folders",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_media_folders_parent_id_idx",
+          "columns": [
+            "parent_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_media_folders_name_check",
+          "expression": "length(btrim(\"name\")) > 0"
+        }
+      ]
+    },
+    {
+      "name": "einsdrei_media",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "filename",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "mime_type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "width",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "height",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "alt",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "focal_x",
+          "type": "double precision",
+          "notNull": true,
+          "default": "0.5"
+        },
+        {
+          "name": "focal_y",
+          "type": "double precision",
+          "notNull": true,
+          "default": "0.5"
+        },
+        {
+          "name": "folder_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "storage_key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "variants",
+          "type": "jsonb",
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_media_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_media_folder_id_fkey",
+          "columns": [
+            "folder_id"
+          ],
+          "refTable": "einsdrei_media_folders",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "einsdrei_media_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_media_storage_key_key",
+          "columns": [
+            "storage_key"
+          ],
+          "unique": true
+        },
+        {
+          "name": "einsdrei_media_folder_id_idx",
+          "columns": [
+            "folder_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "einsdrei_media_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_media_focal_x_check",
+          "expression": "\"focal_x\" BETWEEN 0 AND 1"
+        },
+        {
+          "name": "einsdrei_media_focal_y_check",
+          "expression": "\"focal_y\" BETWEEN 0 AND 1"
+        }
+      ]
+    },
+    {
+      "name": "einsdrei_changes",
+      "columns": [
+        {
+          "name": "key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "notNull": true,
+          "default": "0"
+        },
+        {
+          "name": "changed_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_changes_pkey",
+        "columns": [
+          "key"
+        ]
+      },
+      "foreignKeys": [],
+      "indexes": [],
+      "checks": []
+    },
+    {
+      "name": "pages",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "content",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "pages_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "pages_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "pages_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pages_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "pages_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "pages_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "pages_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "pages_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "pages_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "pages",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "pages_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "pages_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "redirects",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "from",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "to",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "permanent",
+          "type": "boolean",
+          "notNull": true,
+          "default": "false"
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "redirects_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "redirects_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "redirects_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "redirects_from_key",
+          "columns": [
+            "from"
+          ],
+          "unique": true
+        },
+        {
+          "name": "redirects_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "redirects_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "redirects_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "redirects_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "redirects_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "redirects",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "redirects_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "redirects_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "posts",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "date",
+          "type": "date",
+          "notNull": false
+        },
+        {
+          "name": "category_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "cover_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "excerpt",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "body",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "posts_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "posts_category_id_fkey",
+          "columns": [
+            "category_id"
+          ],
+          "refTable": "post_categories",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_cover_id_fkey",
+          "columns": [
+            "cover_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "posts_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "posts_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "posts_date_idx",
+          "columns": [
+            "date"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_category_id_idx",
+          "columns": [
+            "category_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_cover_id_idx",
+          "columns": [
+            "cover_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "posts_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "posts_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "posts_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "posts_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "posts_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "posts",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "posts_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "posts_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "post_categories",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "post_categories_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "post_categories_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "post_categories_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "post_categories_slug_key",
+          "columns": [
+            "slug"
+          ],
+          "unique": true
+        },
+        {
+          "name": "post_categories_deleted_at_idx",
+          "columns": [
+            "deleted_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "post_categories_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        }
+      ]
+    },
+    {
+      "name": "post_categories_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "post_categories_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "post_categories_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "post_categories",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "post_categories_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "post_categories_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    }
+  ]
+}

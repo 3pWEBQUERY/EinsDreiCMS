@@ -1,0 +1,84 @@
+/* Design-Tokens: Farben, Abstände und Schrift nur hier; Komponenten nutzen die Variablen. */
+:root {
+  --bg: #ffffff;
+  --text: #1a1a1a;
+  --text-secondary: #555555;
+  --accent: #1d4ed8;
+  --line: #e5e5e5;
+  --focus: #1d4ed8;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-8: 32px;
+  --space-16: 64px;
+  --measure: 68ch;
+  --font: "Inter Variable", system-ui, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111111;
+    --text: #f2f2f2;
+    --text-secondary: #b4b4b4;
+    --accent: #8ab4ff;
+    --line: #2e2e2e;
+    --focus: #8ab4ff;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.6;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+}
+
+.skip:focus {
+  top: var(--space-4);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  border-bottom: 1px solid var(--line);
+}
+
+.logo {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.title,
+.section {
+  max-width: var(--measure);
+  margin: var(--space-8) auto 0;
+  padding: 0 var(--space-4);
+}
+
+.card {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.meta {
+  color: var(--text-secondary);
+}

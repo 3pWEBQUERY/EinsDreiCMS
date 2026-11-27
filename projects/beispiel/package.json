@@ -1,0 +1,33 @@
+{
+  "name": "beispiel",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "migrate:generate": "einsdrei migrate:generate",
+    "migrate": "einsdrei migrate"
+  },
+  "dependencies": {
+    "@einsdrei/cms": "npm:@3pwebquery/einsdrei-cms@^1.0.0",
+    "@einsdrei/cms-admin": "npm:@3pwebquery/einsdrei-cms-admin@^1.0.0",
+    "@einsdrei/cms-editor": "npm:@3pwebquery/einsdrei-cms-editor@^1.0.0",
+    "@einsdrei/cms-module-blog": "npm:@3pwebquery/einsdrei-cms-module-blog@^1.0.0",
+    "@fontsource-variable/inter": "5.2.8",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

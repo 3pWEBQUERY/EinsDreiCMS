@@ -1,0 +1,6 @@
+# Eigenständiges Projekt (auch wenn es in einem anderen Repository liegt).
+packages:
+  - "."
+onlyBuiltDependencies:
+  - "@node-rs/argon2"
+  - sharp
