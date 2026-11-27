@@ -1,3 +1,4 @@
+import { DEFAULT_ACCESS, type CollectionAccess } from "../auth/access.js";
 import type { CollectionConfig, GlobalConfig } from "../config/define.js";
 import {
   optionValue,
@@ -9,9 +10,10 @@ import {
 } from "../config/fields.js";
 import { ConfigError } from "../errors.js";
 import { identifier, quoteIdent, quoteLiteral, snakeCase } from "./naming.js";
+import { buildSystemTables, SYSTEM_TABLE_PREFIX, SYSTEM_TABLES, USERS_TABLE } from "./system.js";
+import { TableBuilder } from "./table-builder.js";
 import {
   MIGRATIONS_TABLE,
-  type ColumnModel,
   type ColumnType,
   type SchemaModel,
   type TableModel,
@@ -73,6 +75,8 @@ export interface EntityPlan {
   kind: "collection" | "global";
   slug: string;
   drafts: boolean;
+  /** Vollständige Rechte (Standardrechte ergänzt). */
+  access: Required<CollectionAccess>;
   fields: Fields;
   plan: TablePlan;
 }
@@ -90,8 +94,10 @@ export function tableNameForSlug(slug: string): string {
 export function buildSchemaModel(
   collections: readonly CollectionConfig[],
   globals: readonly GlobalConfig[],
+  roles: readonly string[],
 ): BuiltModel {
-  const tables: TableModel[] = [];
+  // Systemtabellen (Benutzer, Sitzungen …) zuerst; Inhaltstypen verweisen auf die Benutzer.
+  const tables: TableModel[] = buildSystemTables(roles);
   const entities = new Map<string, EntityPlan>();
   for (const entity of [...collections, ...globals]) {
     const plan = buildEntity(entity, tables);
@@ -99,11 +105,17 @@ export function buildSchemaModel(
       kind: entity.kind,
       slug: entity.slug,
       drafts: entity.drafts ?? true,
+      access: { ...DEFAULT_ACCESS, ...entity.access },
       fields: entity.fields,
       plan,
     });
   }
   const seen = new Set<string>([MIGRATIONS_TABLE]);
+  for (const table of tables) {
+    if (table.name.startsWith(SYSTEM_TABLE_PREFIX) && !SYSTEM_TABLES.has(table.name)) {
+      throw new ConfigError(`Tabellenname «${table.name}»: Das Präfix «${SYSTEM_TABLE_PREFIX}» ist für das System reserviert.`);
+    }
+  }
   for (const table of tables) {
     if (seen.has(table.name)) {
       throw new ConfigError(
@@ -113,57 +125,6 @@ export function buildSchemaModel(
     seen.add(table.name);
   }
   return { schema: { version: 1, tables }, entities };
-}
-
-class TableBuilder {
-  readonly model: TableModel;
-
-  constructor(name: string, primaryKey: string[]) {
-    this.model = {
-      name,
-      columns: [],
-      primaryKey: { name: identifier(`${name}_pkey`), columns: primaryKey },
-      foreignKeys: [],
-      indexes: [],
-      checks: [],
-    };
-  }
-
-  get name(): string {
-    return this.model.name;
-  }
-
-  column(column: ColumnModel, path: string): void {
-    if (this.model.columns.some((existing) => existing.name === column.name)) {
-      throw new ConfigError(
-        `Feld «${path}»: Spaltenname «${column.name}» in Tabelle «${this.name}» ist bereits vergeben (z. B. durch eine Gruppe mit gleichem Präfix).`,
-      );
-    }
-    this.model.columns.push(column);
-  }
-
-  index(columns: string[], unique: boolean): string {
-    const suffix = unique ? "key" : "idx";
-    const name = identifier(`${this.name}_${columns.join("_")}_${suffix}`);
-    this.model.indexes.push({ name, columns, unique });
-    return name;
-  }
-
-  foreignKey(column: string, refTable: string, onDelete: "cascade" | "set null"): string {
-    const name = identifier(`${this.name}_${column}_fkey`);
-    this.model.foreignKeys.push({
-      name,
-      columns: [column],
-      refTable,
-      refColumns: ["id"],
-      onDelete,
-    });
-    return name;
-  }
-
-  check(column: string, expression: string): void {
-    this.model.checks.push({ name: identifier(`${this.name}_${column}_check`), expression });
-  }
 }
 
 const SYSTEM_TIMESTAMP: ColumnType = "timestamptz";
@@ -207,6 +168,7 @@ function buildEntity(entity: CollectionConfig | GlobalConfig, tables: TableModel
   });
 
   main.column({ name: "author_id", type: "uuid", notNull: false }, `${entity.slug}.author_id`);
+  main.foreignKey("author_id", USERS_TABLE, "set null");
   main.column(
     { name: "created_at", type: SYSTEM_TIMESTAMP, notNull: true, default: "now()" },
     `${entity.slug}.created_at`,

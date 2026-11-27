@@ -3,10 +3,39 @@
  * ausschliesslich von hier, nie aus internen Dateien.
  */
 export {
+  ADMIN_ROLE,
+  BUILT_IN_ROLES,
+  DEFAULT_ACCESS,
+  EDITOR_ROLE,
+  hasRole,
+  type Access,
+  type AccessArgs,
+  type Action,
+  type AuthUser,
+  type CollectionAccess,
+  type GlobalAccess,
+  type ReadAccess,
+  type RoleConfig,
+} from "./auth/access.js";
+export {
+  AuthService,
+  type ApiTokenRecord,
+  type AuthenticatedSession,
+  type LoginEvent,
+  type LoginResult,
+  type RequestInfo,
+  type SessionResult,
+  type UserRecord,
+} from "./auth/service.js";
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth/password.js";
+export { createSmtpMailer, OutboxMailer, type MailMessage, type Mailer, type SmtpMailerOptions } from "./mail/mailer.js";
+export {
   defineCollection,
   defineConfig,
   defineGlobal,
   RESERVED_FIELD_NAMES,
+  RESERVED_SLUGS,
+  type AuthConfig,
   type CmsConfig,
   type CmsConfigInput,
   type CollectionConfig,
@@ -42,7 +71,14 @@ export type {
   RichTextMark,
   RichTextNode,
 } from "./config/infer.js";
-export { createCms, type Cms, type CollectionsApi, type CreateCmsOptions, type GlobalsApi } from "./data/client.js";
+export {
+  createCms,
+  type Cms,
+  type CollectionsApi,
+  type CreateCmsOptions,
+  type GlobalsApi,
+  type ScopedCms,
+} from "./data/client.js";
 export type {
   CollectionApi,
   CountOptions,
@@ -68,9 +104,12 @@ export type {
 export {
   CmsError,
   ConfigError,
+  ForbiddenError,
   MigrationError,
   NotFoundError,
+  RateLimitError,
   StateError,
+  UnauthorizedError,
   ValidationError,
   type FieldIssue,
 } from "./errors.js";
@@ -84,4 +123,6 @@ export {
 } from "./migrations/files.js";
 export { migrationStatus, runMigrations, type AppliedMigration, type MigrationStatus } from "./migrations/runner.js";
 export type { SchemaModel, TableModel } from "./model/schema.js";
+export { createRestHandler, SESSION_COOKIE, type RestHandlerOptions } from "./rest/handler.js";
+export { buildOpenApi } from "./rest/openapi.js";
 export { uuidv7 } from "./uuid.js";

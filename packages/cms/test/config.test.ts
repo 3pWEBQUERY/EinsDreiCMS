@@ -99,7 +99,7 @@ describe("Konfiguration", () => {
     const config = defineConfig({
       collections: [collection({ publishDate: field.date(), seo: field.group({ fields: { metaTitle: field.text() } }) })],
     });
-    const table = config.model.schema.tables[0];
+    const table = config.model.schema.tables.find((candidate) => candidate.name === "pages");
     expect(table?.columns.map((column) => column.name)).toEqual([
       "id",
       "status",

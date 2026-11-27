@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MigrationError,
   checkMigrations,
-  createCms,
   defineCollection,
   defineConfig,
   diffSchemas,
@@ -13,7 +12,7 @@ import {
   migrationStatus,
   runMigrations,
 } from "../src/index.js";
-import { createTestDatabase, tempDir, type TestDatabase } from "./helpers/db.js";
+import { createTestDatabase, tempDir, type TestDatabase, testCms } from "./helpers/db.js";
 
 const v1 = defineConfig({
   collections: [
@@ -52,8 +51,8 @@ describe("Migrationen", () => {
   it("entwickelt ein Schema weiter, ohne vorhandene Daten zu verlieren", async () => {
     await generateMigration(v1, migrations.dir);
     await runMigrations(database.pool, migrations.dir);
-    const cms1 = createCms(v1, { pool: database.pool });
-    const faq = await cms1.collections.faqs.create({ data: { question: "Wo parkieren?", answer: "Vor dem Haus.", category: "allgemein" } });
+    const cms1 = testCms(v1, database.pool);
+    const faq = await cms1.system.collections.faqs.create({ data: { question: "Wo parkieren?", answer: "Vor dem Haus.", category: "allgemein" } });
 
     // v2: Feld umbenannt, Feld hinzugefügt, Option ergänzt.
     const v2 = defineConfig({
@@ -82,10 +81,10 @@ describe("Migrationen", () => {
     expect(sql).not.toContain("DROP COLUMN");
 
     expect((await runMigrations(database.pool, migrations.dir)).applied).toEqual(["0002_rename_answer"]);
-    const cms2 = createCms(v2, { pool: database.pool });
-    const moved = await cms2.collections.faqs.findById(faq.id);
+    const cms2 = testCms(v2, database.pool);
+    const moved = await cms2.system.collections.faqs.findById(faq.id);
     expect(moved).toMatchObject({ question: "Wo parkieren?", reply: "Vor dem Haus.", order: null });
-    await cms2.collections.faqs.update({ id: faq.id, data: { category: "anfahrt" } });
+    await cms2.system.collections.faqs.update({ id: faq.id, data: { category: "anfahrt" } });
   });
 
   it("löscht Spalten und Tabellen nur mit ausdrücklicher Erlaubnis", async () => {
@@ -100,9 +99,9 @@ describe("Migrationen", () => {
     expect(sql).toContain('DROP TABLE "faqs";');
     await runMigrations(database.pool, migrations.dir);
     const tables = await database.pool.query<{ table_name: string }>(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name",
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name NOT LIKE 'einsdrei%' ORDER BY table_name",
     );
-    expect(tables.rows.map((row) => row.table_name)).toEqual(["einsdrei_migrations", "jobs"]);
+    expect(tables.rows.map((row) => row.table_name)).toEqual(["jobs"]);
   });
 
   it("benennt Tabellen samt Bedingungen um, wenn ein Slug sich ändert", async () => {
@@ -117,17 +116,17 @@ describe("Migrationen", () => {
       });
     await generateMigration(withList("faqs"), migrations.dir);
     await runMigrations(database.pool, migrations.dir);
-    const before = createCms(withList("faqs"), { pool: database.pool });
-    const entry = await before.collections.faqs.create({ data: { question: "Q?", links: [{ url: "https://lollis.ch" }] } });
+    const before = testCms(withList("faqs"), database.pool);
+    const entry = await before.system.collections.faqs.create({ data: { question: "Q?", links: [{ url: "https://lollis.ch" }] } });
 
     await generateMigration(withList("questions"), migrations.dir, {
       renames: { tables: { faqs: "questions", faqs_links: "questions_links" } },
     });
     await runMigrations(database.pool, migrations.dir);
-    const after = createCms(withList("questions"), { pool: database.pool });
-    const moved = await after.collections.questions.findById(entry.id);
+    const after = testCms(withList("questions"), database.pool);
+    const moved = await after.system.collections.questions.findById(entry.id);
     expect(moved?.links.map((link) => link.url)).toEqual(["https://lollis.ch"]);
-    await expect(after.collections.questions.create({ data: { question: "Q?" } })).rejects.toMatchObject({
+    await expect(after.system.collections.questions.create({ data: { question: "Q?" } })).rejects.toMatchObject({
       issues: [{ path: "question" }],
     });
   });
@@ -135,8 +134,8 @@ describe("Migrationen", () => {
   it("wandelt eine Einfach- in eine Mehrfachauswahl um und behält den Wert", async () => {
     await generateMigration(v1, migrations.dir);
     await runMigrations(database.pool, migrations.dir);
-    const cms1 = createCms(v1, { pool: database.pool });
-    const faq = await cms1.collections.faqs.create({ data: { question: "?", category: "preise" } });
+    const cms1 = testCms(v1, database.pool);
+    const faq = await cms1.system.collections.faqs.create({ data: { question: "?", category: "preise" } });
     const v2 = defineConfig({
       collections: [
         defineCollection({
@@ -151,8 +150,8 @@ describe("Migrationen", () => {
     });
     await generateMigration(v2, migrations.dir, { allowDataLoss: true });
     await runMigrations(database.pool, migrations.dir);
-    const cms2 = createCms(v2, { pool: database.pool });
-    expect((await cms2.collections.faqs.findById(faq.id))?.category).toEqual(["preise"]);
+    const cms2 = testCms(v2, database.pool);
+    expect((await cms2.system.collections.faqs.findById(faq.id))?.category).toEqual(["preise"]);
   });
 
   it("erkennt nachträglich veränderte, fehlende und falsch nummerierte Migrationen", async () => {
@@ -191,7 +190,16 @@ describe("Migrationen", () => {
 
   it("erzeugt deterministische Anweisungen aus zwei Modellständen", () => {
     const diff = diffSchemas(undefined, v1.model.schema);
-    expect(diff.statements[0]).toMatch(/^CREATE TABLE "faqs"/);
+    expect(diff.statements.filter((statement) => statement.startsWith("CREATE TABLE")).map((statement) => statement.split('"')[1])).toEqual([
+      "einsdrei_users",
+      "einsdrei_sessions",
+      "einsdrei_auth_tokens",
+      "einsdrei_api_tokens",
+      "einsdrei_recovery_codes",
+      "einsdrei_login_events",
+      "einsdrei_rate_limits",
+      "faqs",
+    ]);
     expect(diffSchemas(v1.model.schema, v1.model.schema).statements).toEqual([]);
   });
 });

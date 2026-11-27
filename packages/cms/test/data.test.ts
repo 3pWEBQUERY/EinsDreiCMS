@@ -3,13 +3,12 @@ import {
   NotFoundError,
   StateError,
   ValidationError,
-  createCms,
   defineCollection,
   defineConfig,
   defineGlobal,
   field,
 } from "../src/index.js";
-import { createTestDatabase, migrate, tempDir, type TestDatabase } from "./helpers/db.js";
+import { createTestDatabase, migrate, tempDir, type TestDatabase, testCms } from "./helpers/db.js";
 
 const services = defineCollection({
   slug: "services",
@@ -57,13 +56,13 @@ const config = defineConfig({ collections: [services, profiles], globals: [conta
 describe("Datenzugriff", () => {
   let database: TestDatabase;
   let migrations: { dir: string; remove: () => Promise<void> };
-  let cms: ReturnType<typeof createCms<typeof config.collections, typeof config.globals>>;
+  let cms: ReturnType<typeof testCms<typeof config.collections, typeof config.globals>>;
 
   beforeAll(async () => {
     database = await createTestDatabase();
     migrations = await tempDir();
     await migrate(config, database.pool, migrations.dir);
-    cms = createCms(config, { pool: database.pool });
+    cms = testCms(config, database.pool);
   });
 
   afterAll(async () => {
@@ -72,7 +71,7 @@ describe("Datenzugriff", () => {
   });
 
   it("speichert verschachtelte Listen in eigenen Tabellen und liest sie in Reihenfolge", async () => {
-    const service = await cms.collections.services.create({
+    const service = await cms.system.collections.services.create({
       data: {
         name: "Massage",
         prices: [
@@ -92,11 +91,11 @@ describe("Datenzugriff", () => {
   });
 
   it("ersetzt Listen beim Ändern, behält IDs bestehender Einträge und lässt andere Felder unberührt", async () => {
-    const service = await cms.collections.services.create({
+    const service = await cms.system.collections.services.create({
       data: { name: "Sauna", prices: [{ minutes: 20, price: 40 }, { minutes: 40, price: 70 }] },
     });
     const keep = service.prices[1];
-    const updated = await cms.collections.services.update({
+    const updated = await cms.system.collections.services.update({
       id: service.id,
       data: { prices: [{ ...keep, price: 75 }, { minutes: 90, price: 120 }] },
     });
@@ -107,14 +106,14 @@ describe("Datenzugriff", () => {
     ]);
     expect(updated.prices[0]?.id).toBe(keep?.id);
 
-    const renamed = await cms.collections.services.update({ id: service.id, data: { name: "Sauna Deluxe" } });
+    const renamed = await cms.system.collections.services.update({ id: service.id, data: { name: "Sauna Deluxe" } });
     expect(renamed.prices).toHaveLength(2);
   });
 
   it("speichert Einfach- und Mehrfachverknüpfungen als Fremdschlüssel bzw. Zwischentabelle", async () => {
-    const a = await cms.collections.services.create({ data: { name: "A" } });
-    const b = await cms.collections.services.create({ data: { name: "B" } });
-    const profile = await cms.collections.profiles.create({
+    const a = await cms.system.collections.services.create({ data: { name: "A" } });
+    const b = await cms.system.collections.services.create({ data: { name: "B" } });
+    const profile = await cms.system.collections.profiles.create({
       data: { name: "Lina", featuredService: a.id, services: [b.id, a.id], tags: ["neu"] },
     });
     expect(profile.featuredService).toBe(a.id);
@@ -122,23 +121,23 @@ describe("Datenzugriff", () => {
     expect(profile.visible).toBe(true);
     expect(profile.presence).toEqual({ from: null, until: null });
 
-    const withService = await cms.collections.profiles.find({ where: { services: { contains: a.id } } });
+    const withService = await cms.system.collections.profiles.find({ where: { services: { contains: a.id } } });
     expect(withService.docs.map((doc) => doc.name)).toEqual(["Lina"]);
 
     // Endgültig gelöschtes Ziel: Einfachverknüpfung wird leer, Mehrfachverknüpfung verliert den Eintrag.
-    await cms.collections.services.delete(a.id);
-    await cms.collections.services.purge(a.id);
-    const after = await cms.collections.profiles.findById(profile.id);
+    await cms.system.collections.services.delete(a.id);
+    await cms.system.collections.services.purge(a.id);
+    const after = await cms.system.collections.profiles.findById(profile.id);
     expect(after?.featuredService).toBeNull();
     expect(after?.services).toEqual([b.id]);
   });
 
   it("meldet Verknüpfungen auf nicht vorhandene Einträge am Feld", async () => {
     await expect(
-      cms.collections.profiles.create({ data: { name: "X", featuredService: "0190d6c4-0000-7000-8000-000000000000" } }),
+      cms.system.collections.profiles.create({ data: { name: "X", featuredService: "0190d6c4-0000-7000-8000-000000000000" } }),
     ).rejects.toMatchObject({ issues: [{ path: "featuredService" }] });
     await expect(
-      cms.collections.profiles.create({ data: { name: "X", services: ["0190d6c4-0000-7000-8000-000000000000"] } }),
+      cms.system.collections.profiles.create({ data: { name: "X", services: ["0190d6c4-0000-7000-8000-000000000000"] } }),
     ).rejects.toMatchObject({ issues: [{ path: "services" }] });
   });
 
@@ -148,100 +147,100 @@ describe("Datenzugriff", () => {
       ["Bea", 3, "2026-11-20", []],
       ["Cleo", null, "2026-12-10", ["vip", "neu"]],
     ] as const) {
-      await cms.collections.profiles.create({
+      await cms.system.collections.profiles.create({
         data: { name, rating, presence: { from, until: null }, tags: [...tags] },
         status: "published",
       });
     }
-    const upcoming = await cms.collections.profiles.find({
+    const upcoming = await cms.system.collections.profiles.find({
       where: { "presence.from": { gte: "2026-12-01" } },
       sort: "presence.from",
     });
     expect(upcoming.docs.map((doc) => doc.name)).toEqual(["Ada", "Cleo"]);
 
-    const vip = await cms.collections.profiles.find({ where: { tags: { contains: "vip" } }, sort: "-name" });
+    const vip = await cms.system.collections.profiles.find({ where: { tags: { contains: "vip" } }, sort: "-name" });
     expect(vip.docs.map((doc) => doc.name)).toEqual(["Cleo", "Ada"]);
 
-    const either = await cms.collections.profiles.find({
+    const either = await cms.system.collections.profiles.find({
       where: { or: [{ name: { contains: "LE" } }, { rating: { lt: 4 } }] },
       sort: "name",
     });
     expect(either.docs.map((doc) => doc.name)).toEqual(["Bea", "Cleo"]);
 
-    const noRating = await cms.collections.profiles.find({ where: { rating: { exists: false }, status: { equals: "published" } } });
+    const noRating = await cms.system.collections.profiles.find({ where: { rating: { exists: false }, status: { equals: "published" } } });
     expect(noRating.docs.map((doc) => doc.name)).toEqual(["Cleo"]);
 
-    const notBea = await cms.collections.profiles.find({ where: { name: { notIn: ["Bea"] } }, status: "published", sort: "name" });
+    const notBea = await cms.system.collections.profiles.find({ where: { name: { notIn: ["Bea"] } }, status: "published", sort: "name" });
     expect(notBea.docs.map((doc) => doc.name)).toEqual(["Ada", "Cleo"]);
 
-    const page = await cms.collections.profiles.find({ status: "published", sort: "name", limit: 2, page: 2 });
+    const page = await cms.system.collections.profiles.find({ status: "published", sort: "name", limit: 2, page: 2 });
     expect(page).toMatchObject({ totalDocs: 3, totalPages: 2, page: 2, hasPrevPage: true, hasNextPage: false });
     expect(page.docs.map((doc) => doc.name)).toEqual(["Cleo"]);
 
-    const all = await cms.collections.profiles.find({ status: "published", pagination: false });
+    const all = await cms.system.collections.profiles.find({ status: "published", pagination: false });
     expect(all.docs).toHaveLength(3);
-    expect(await cms.collections.profiles.count({ where: { tags: { exists: true } }, status: "published" })).toBe(2);
+    expect(await cms.system.collections.profiles.count({ where: { tags: { exists: true } }, status: "published" })).toBe(2);
   });
 
   it("lehnt unbekannte Filterfelder und ungültige Werte mit Pfad ab", async () => {
-    await expect(cms.collections.profiles.find({ where: { unknown: { equals: 1 } } as never })).rejects.toMatchObject({
+    await expect(cms.system.collections.profiles.find({ where: { unknown: { equals: 1 } } as never })).rejects.toMatchObject({
       issues: [{ path: "where.unknown" }],
     });
-    await expect(cms.collections.profiles.find({ where: { rating: { gt: "viel" as never } } })).rejects.toBeInstanceOf(
+    await expect(cms.system.collections.profiles.find({ where: { rating: { gt: "viel" as never } } })).rejects.toBeInstanceOf(
       ValidationError,
     );
-    await expect(cms.collections.profiles.find({ where: { id: { equals: "kein-uuid" } } })).rejects.toMatchObject({
+    await expect(cms.system.collections.profiles.find({ where: { id: { equals: "kein-uuid" } } })).rejects.toMatchObject({
       issues: [{ path: "where.id.equals" }],
     });
-    await expect(cms.collections.profiles.find({ limit: 0 })).rejects.toMatchObject({ issues: [{ path: "limit" }] });
+    await expect(cms.system.collections.profiles.find({ limit: 0 })).rejects.toMatchObject({ issues: [{ path: "limit" }] });
   });
 
   it("behandelt Papierkorb und endgültiges Löschen streng", async () => {
-    const profile = await cms.collections.profiles.create({ data: { name: "Temp" } });
-    await expect(cms.collections.profiles.purge(profile.id)).rejects.toBeInstanceOf(StateError);
-    await cms.collections.profiles.delete(profile.id);
-    await expect(cms.collections.profiles.delete(profile.id)).rejects.toBeInstanceOf(NotFoundError);
-    await expect(cms.collections.profiles.update({ id: profile.id, data: { name: "Neu" } })).rejects.toBeInstanceOf(
+    const profile = await cms.system.collections.profiles.create({ data: { name: "Temp" } });
+    await expect(cms.system.collections.profiles.purge(profile.id)).rejects.toBeInstanceOf(StateError);
+    await cms.system.collections.profiles.delete(profile.id);
+    await expect(cms.system.collections.profiles.delete(profile.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(cms.system.collections.profiles.update({ id: profile.id, data: { name: "Neu" } })).rejects.toBeInstanceOf(
       NotFoundError,
     );
-    const trashed = await cms.collections.profiles.findById(profile.id, { includeTrash: true });
+    const trashed = await cms.system.collections.profiles.findById(profile.id, { includeTrash: true });
     expect(trashed?.deletedAt).toBeInstanceOf(Date);
-    await cms.collections.profiles.purge(profile.id);
-    await expect(cms.collections.profiles.restore(profile.id)).rejects.toBeInstanceOf(NotFoundError);
-    expect(await cms.collections.profiles.findById("kein-uuid")).toBeNull();
+    await cms.system.collections.profiles.purge(profile.id);
+    await expect(cms.system.collections.profiles.restore(profile.id)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await cms.system.collections.profiles.findById("kein-uuid")).toBeNull();
   });
 
   it("erzwingt Pflichtfelder erst beim Veröffentlichen", async () => {
-    const draft = await cms.collections.services.create({ data: {} });
+    const draft = await cms.system.collections.services.create({ data: {} });
     expect(draft.name).toBeNull();
-    await expect(cms.collections.services.update({ id: draft.id, data: {}, status: "published" })).rejects.toMatchObject({
+    await expect(cms.system.collections.services.update({ id: draft.id, data: {}, status: "published" })).rejects.toMatchObject({
       issues: [{ path: "name", message: "Pflichtfeld" }],
     });
     await expect(
-      cms.collections.services.update({ id: draft.id, data: { name: "Fertig", prices: [{ minutes: 10 }] }, status: "published" }),
+      cms.system.collections.services.update({ id: draft.id, data: { name: "Fertig", prices: [{ minutes: 10 }] }, status: "published" }),
     ).rejects.toMatchObject({ issues: [{ path: "prices.0.price", message: "Pflichtfeld" }] });
-    const published = await cms.collections.services.update({ id: draft.id, data: { name: "Fertig" }, status: "published" });
+    const published = await cms.system.collections.services.update({ id: draft.id, data: { name: "Fertig" }, status: "published" });
     expect(published.status).toBe("published");
   });
 
   it("liest und schreibt Einzeleinträge (Globals) als genau eine Zeile", async () => {
-    const empty = await cms.globals.contact.get();
+    const empty = await cms.system.globals.contact.get();
     expect(empty).toEqual({ status: "draft", createdAt: null, updatedAt: null, phone: null, hours: [] });
 
-    const saved = await cms.globals.contact.update({
+    const saved = await cms.system.globals.contact.update({
       data: { phone: "+41 44 000 00 00", hours: [{ day: "Mo–Fr", from: "10:00", until: "22:00" }] },
       status: "published",
     });
     expect(saved).toMatchObject({ status: "published", phone: "+41 44 000 00 00" });
     expect(saved.hours[0]?.day).toBe("Mo–Fr");
 
-    const changed = await cms.globals.contact.update({ data: { phone: "+41 44 111 11 11" } });
+    const changed = await cms.system.globals.contact.update({ data: { phone: "+41 44 111 11 11" } });
     expect(changed.hours).toHaveLength(1);
     expect(changed.status).toBe("published");
     const rows = await database.pool.query("SELECT count(*)::int AS count FROM contact");
     expect(rows.rows[0]).toEqual({ count: 1 });
 
-    await expect(cms.globals.contact.update({ data: { phone: "" }, status: "published" })).rejects.toMatchObject({
+    await expect(cms.system.globals.contact.update({ data: { phone: "" }, status: "published" })).rejects.toMatchObject({
       issues: [{ path: "phone", message: "Pflichtfeld" }],
     });
   });
@@ -255,9 +254,9 @@ describe("Datenzugriff", () => {
     const dir = await tempDir();
     try {
       await migrate(bannerConfig, own.pool, dir.dir);
-      const other = createCms(bannerConfig, { pool: own.pool });
+      const other = testCms(bannerConfig, own.pool);
       await Promise.all(
-        Array.from({ length: 5 }, (_, index) => other.globals.banner.update({ data: { text: `Text ${String(index)}` } })),
+        Array.from({ length: 5 }, (_, index) => other.system.globals.banner.update({ data: { text: `Text ${String(index)}` } })),
       );
       const rows = await own.pool.query("SELECT count(*)::int AS count FROM banner");
       expect(rows.rows[0]).toEqual({ count: 1 });

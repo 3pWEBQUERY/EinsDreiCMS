@@ -4,7 +4,9 @@ import { parseArgs } from "node:util";
 import { createJiti } from "jiti";
 import pg from "pg";
 import type { CmsConfig } from "../config/define.js";
+import { createCms } from "../data/client.js";
 import { CmsError } from "../errors.js";
+import { createSmtpMailer, OutboxMailer } from "../mail/mailer.js";
 import type { RenameHints } from "../migrations/diff.js";
 import { checkMigrations, generateMigration } from "../migrations/files.js";
 import { migrationStatus, runMigrations } from "../migrations/runner.js";
@@ -23,6 +25,9 @@ Befehle:
   migrate            ausstehende Migrationen ausführen (DATABASE_URL)
   migrate:status     ausgeführte und ausstehende Migrationen anzeigen (DATABASE_URL)
   migrate:check      prüfen, ob die Migrationen zur Konfiguration passen (für CI)
+  user:invite        Person einladen und den Einladungslink ausgeben (z. B. den ersten Administrator)
+                     braucht DATABASE_URL, EINSDREI_SECRET, PUBLIC_URL; mit SMTP_URL und MAIL_FROM
+                     wird die Einladung zusätzlich per E-Mail verschickt
 
 Optionen:
   --config <datei>      Konfigurationsdatei (Standard: einsdrei.config.ts)
@@ -32,6 +37,8 @@ Optionen:
                         Tabelle: --rename alte_tabelle=neue_tabelle
                         Spalte:  --rename tabelle.alte_spalte=neue_spalte
   --allow-data-loss     Löschen von Tabellen/Spalten ausdrücklich erlauben
+  --email <adresse>     E-Mail der eingeladenen Person (user:invite)
+  --role <rolle>        Rolle, z. B. admin oder editor (user:invite)
 `;
 
 export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
@@ -46,6 +53,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         name: { type: "string" },
         rename: { type: "string", multiple: true },
         "allow-data-loss": { type: "boolean" },
+        email: { type: "string" },
+        role: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -90,6 +99,39 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         }
         io.err("Die Konfiguration weicht von den Migrationen ab. Bitte «einsdrei migrate:generate» ausführen.\n");
         return 1;
+      }
+      case "user:invite": {
+        const { DATABASE_URL: url, EINSDREI_SECRET: secret, PUBLIC_URL: publicUrl } = io.env;
+        if (!url || !secret || !publicUrl) {
+          io.err("DATABASE_URL, EINSDREI_SECRET und PUBLIC_URL müssen gesetzt sein.\n");
+          return 2;
+        }
+        if (!parsed.values.email || !parsed.values.role) {
+          io.err("Bitte --email und --role angeben.\n");
+          return 2;
+        }
+        const config = await loadConfig(configFile);
+        const smtp = io.env.SMTP_URL;
+        const from = io.env.MAIL_FROM;
+        const cms = createCms(config, {
+          connectionString: url,
+          secret,
+          publicUrl,
+          siteName: io.env.SITE_NAME ?? new URL(publicUrl).host,
+          mailer: smtp && from ? createSmtpMailer({ url: smtp, from }) : new OutboxMailer(),
+        });
+        try {
+          const result = await cms.auth.inviteUser("system", {
+            email: parsed.values.email,
+            name: parsed.values.name,
+            role: parsed.values.role,
+          });
+          io.out(`Eingeladen: ${result.user.email} (${result.user.role})\n`);
+          io.out(`Einladungslink (7 Tage gültig):\n${result.url}\n`);
+        } finally {
+          await cms.close();
+        }
+        return 0;
       }
       case "migrate":
       case "migrate:status": {

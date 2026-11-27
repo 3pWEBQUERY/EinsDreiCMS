@@ -3,7 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
-import type { CmsConfig } from "../../src/config/define.js";
+import type { CmsConfig, CollectionConfig, GlobalConfig } from "../../src/config/define.js";
+import { createCms } from "../../src/data/client.js";
+import { OutboxMailer } from "../../src/mail/mailer.js";
 import { generateMigration } from "../../src/migrations/files.js";
 import { runMigrations } from "../../src/migrations/runner.js";
 
@@ -29,6 +31,8 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: url.toString(), max: 5 });
+  // Beim Löschen der Testdatenbank trennt Postgres noch schliessende Verbindungen.
+  pool.on("error", () => undefined);
   return {
     url: url.toString(),
     pool,
@@ -52,4 +56,19 @@ export async function migrate(config: CmsConfig, pool: pg.Pool, dir: string): Pr
   const result = await generateMigration(config, dir);
   await runMigrations(pool, dir);
   return result.file;
+}
+
+/** CMS für Tests: Postausgang statt E-Mail-Versand, fester Testschlüssel. */
+export function testCms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]>(
+  config: CmsConfig<C, G>,
+  pool: pg.Pool,
+  mailer = new OutboxMailer(),
+) {
+  return createCms(config, {
+    pool,
+    secret: "test-geheimnis-test-geheimnis-test-geheimnis",
+    publicUrl: "http://localhost:3000",
+    siteName: "Testseite",
+    mailer,
+  });
 }

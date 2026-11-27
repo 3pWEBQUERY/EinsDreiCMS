@@ -1,0 +1,454 @@
+/**
+ * REST-Schnittstelle unter /api/v1. Framework-unabhängig: nimmt einen Web-Request
+ * und liefert eine Web-Response (Next.js, Node, Bun …). Rechte und Validierung
+ * laufen über dieselben Funktionen wie Verwaltungsbereich und Editor.
+ */
+import type { AuthUser } from "../auth/access.js";
+import type { SessionResult } from "../auth/service.js";
+import type { CollectionConfig, GlobalConfig } from "../config/define.js";
+import { can, readMode } from "../data/actor.js";
+import type { Cms } from "../data/client.js";
+import type { CollectionApi, FindOptions, GlobalApi, Status } from "../data/types.js";
+import { RateLimiter } from "../auth/rate-limit.js";
+import type { Fields } from "../config/fields.js";
+import { RateLimitError, UnauthorizedError } from "../errors.js";
+import {
+  clearCookie,
+  errorResponse,
+  HttpError,
+  json,
+  noContent,
+  readCookie,
+  readJson,
+  sessionCookie,
+} from "./http.js";
+import { buildOpenApi } from "./openapi.js";
+
+export const SESSION_COOKIE = "einsdrei_session";
+
+export interface RestHandlerOptions {
+  /** Pfad, unter dem die Schnittstelle hängt. Standard: /api/v1 */
+  basePath?: string;
+  /** Hinter einem Proxy (z. B. Railway) die Client-Adresse aus X-Forwarded-For lesen. Standard: true */
+  trustProxy?: boolean;
+  /** Anfragen pro Minute und Token bzw. Adresse. Standard: 300 */
+  requestsPerMinute?: number;
+  /** Wird für unerwartete Fehler aufgerufen (Protokollierung). */
+  onError?: (error: unknown) => void;
+}
+
+interface Identity {
+  user: AuthUser | null;
+  via: "session" | "token" | "anonymous";
+  sessionToken?: string;
+  sessionId?: string;
+  apiTokenId?: string;
+  /** Ein Sitzungs-Cookie wurde mitgeschickt, ist aber ungültig oder abgelaufen. */
+  staleCookie: boolean;
+}
+
+interface Context {
+  request: Request;
+  url: URL;
+  segments: string[];
+  identity: Identity;
+  ip: string;
+}
+
+type AnyCms = Cms<readonly CollectionConfig[], readonly GlobalConfig[]>;
+
+export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {}): (request: Request) => Promise<Response> {
+  const basePath = (options.basePath ?? "/api/v1").replace(/\/+$/, "");
+  const trustProxy = options.trustProxy ?? true;
+  const perMinute = options.requestsPerMinute ?? 300;
+  const limiter = new RateLimiter(cms.db);
+  const publicOrigin = new URL(cms.auth.publicUrl).origin;
+  const secureCookies = publicOrigin.startsWith("https:");
+  const collectionSlugs = new Set(cms.config.collections.map((collection) => collection.slug));
+  const globalSlugs = new Set(cms.config.globals.map((global) => global.slug));
+  let openApiCache: string | undefined;
+
+  const cookie = (session: SessionResult): string =>
+    sessionCookie(SESSION_COOKIE, session.token, { secure: secureCookies, maxAgeSeconds: cms.auth.sessionMaxAgeSeconds });
+
+  async function identify(request: Request): Promise<Identity> {
+    const authorization = request.headers.get("authorization");
+    if (authorization) {
+      const [scheme, token] = authorization.split(" ");
+      const result = scheme?.toLowerCase() === "bearer" ? await cms.auth.authenticateApiToken(token) : null;
+      if (!result) {
+        throw new UnauthorizedError("Ungültiges oder abgelaufenes Zugriffstoken.");
+      }
+      return { user: result.user, via: "token", apiTokenId: result.tokenId, staleCookie: false };
+    }
+    const sessionToken = readCookie(request, SESSION_COOKIE);
+    if (sessionToken) {
+      const session = await cms.auth.authenticateSession(sessionToken);
+      if (session) {
+        return { user: session.user, via: "session", sessionToken, sessionId: session.sessionId, staleCookie: false };
+      }
+      return { user: null, via: "anonymous", staleCookie: true };
+    }
+    return { user: null, via: "anonymous", staleCookie: false };
+  }
+
+  /** Schutz vor Cross-Site-Request-Forgery für Anfragen mit Cookie. */
+  function checkOrigin(request: Request, url: URL): void {
+    const origin = request.headers.get("origin");
+    if (origin) {
+      if (origin !== publicOrigin && origin !== url.origin) {
+        throw new HttpError(403, "forbidden_origin", "Anfrage von fremder Herkunft abgelehnt.");
+      }
+      return;
+    }
+    const site = request.headers.get("sec-fetch-site");
+    if (site && site !== "same-origin" && site !== "none") {
+      throw new HttpError(403, "forbidden_origin", "Anfrage von fremder Herkunft abgelehnt.");
+    }
+  }
+
+  function clientIp(request: Request): string {
+    if (trustProxy) {
+      const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      if (forwarded) {
+        return forwarded;
+      }
+      const real = request.headers.get("x-real-ip");
+      if (real) {
+        return real;
+      }
+    }
+    return "unbekannt";
+  }
+
+  function requireUser(ctx: Context): AuthUser {
+    if (!ctx.identity.user) {
+      throw new UnauthorizedError(ctx.identity.staleCookie ? "Die Sitzung ist abgelaufen. Bitte erneut anmelden." : "Bitte anmelden.");
+    }
+    return ctx.identity.user;
+  }
+
+  function requestInfo(ctx: Context) {
+    return { ip: ctx.ip, userAgent: ctx.request.headers.get("user-agent") ?? undefined };
+  }
+
+  async function sessionResponse(session: SessionResult, mode: unknown): Promise<Response> {
+    if (mode === "token") {
+      const { token, record } = await cms.auth.createApiToken(session.user, { name: "App-Anmeldung", expiresInDays: 30 });
+      await cms.auth.logout(session.token);
+      return json({ user: session.user, token, expiresAt: record.expiresAt });
+    }
+    return json({ user: session.user, expiresAt: session.expiresAt }, 200, { "set-cookie": cookie(session) });
+  }
+
+  function permissions(user: AuthUser | null) {
+    const actor = { kind: "user", user } as const;
+    const result: Record<string, Record<string, boolean | "published">> = {};
+    for (const entity of cms.config.model.entities.values()) {
+      result[entity.slug] = {
+        read: readMode(actor, entity),
+        ...(entity.kind === "collection" ? { create: can(actor, entity, "create"), delete: can(actor, entity, "delete") } : {}),
+        update: can(actor, entity, "update"),
+        publish: can(actor, entity, "publish"),
+      };
+    }
+    return result;
+  }
+
+  async function handleAuth(ctx: Context, method: string, rest: string[]): Promise<Response> {
+    const route = `${method} ${rest.join("/")}`;
+    switch (route) {
+      case "POST login": {
+        const body = await readJson(ctx.request);
+        const result = await cms.auth.login({ email: body.email, password: body.password, ...requestInfo(ctx) });
+        if (result.kind === "twoFactor") {
+          return json({ twoFactorRequired: true, challenge: result.challenge, expiresAt: result.expiresAt });
+        }
+        return sessionResponse(result, body.mode);
+      }
+      case "POST login/2fa": {
+        const body = await readJson(ctx.request);
+        const session = await cms.auth.completeTwoFactor({ challenge: body.challenge, code: body.code, ...requestInfo(ctx) });
+        return sessionResponse(session, body.mode);
+      }
+      case "POST logout": {
+        if (ctx.identity.via === "token" && ctx.identity.user && ctx.identity.apiTokenId) {
+          await cms.auth.revokeApiToken(ctx.identity.user, ctx.identity.apiTokenId);
+          return noContent();
+        }
+        await cms.auth.logout(ctx.identity.sessionToken);
+        return noContent({ "set-cookie": clearCookie(SESSION_COOKIE, secureCookies) });
+      }
+      case "GET me": {
+        const user = requireUser(ctx);
+        const me = await cms.auth.me(user);
+        return json({
+          user: me,
+          role: { key: me.role, ...cms.auth.roles[me.role] },
+          permissions: permissions(user),
+          recoveryCodesRemaining: me.totpEnabled ? await cms.auth.remainingRecoveryCodes(user) : 0,
+        });
+      }
+      case "POST invitations/accept": {
+        const body = await readJson(ctx.request);
+        const session = await cms.auth.acceptInvitation({ token: body.token, password: body.password, name: body.name, ...requestInfo(ctx) });
+        return sessionResponse(session, body.mode);
+      }
+      case "POST password/forgot": {
+        const body = await readJson(ctx.request);
+        await cms.auth.requestPasswordReset({ email: body.email, ...requestInfo(ctx) });
+        return json({ ok: true }, 202);
+      }
+      case "POST password/reset": {
+        const body = await readJson(ctx.request);
+        await cms.auth.resetPassword({ token: body.token, password: body.password, ...requestInfo(ctx) });
+        return noContent();
+      }
+      case "POST password/change": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        await cms.auth.changePassword(
+          user,
+          { currentPassword: body.currentPassword, newPassword: body.newPassword },
+          ctx.identity.sessionId,
+        );
+        return noContent();
+      }
+      case "POST 2fa/setup":
+        return json(await cms.auth.beginTwoFactorSetup(requireUser(ctx)));
+      case "POST 2fa/enable": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        return json(await cms.auth.enableTwoFactor(user, body.code));
+      }
+      case "POST 2fa/disable": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        await cms.auth.disableTwoFactor(user, body.password);
+        return noContent();
+      }
+      case "POST 2fa/recovery-codes": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        return json(await cms.auth.regenerateRecoveryCodes(user, body.password));
+      }
+      case "GET tokens":
+        return json({ docs: await cms.auth.listApiTokens(requireUser(ctx)) });
+      case "POST tokens": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        return json(await cms.auth.createApiToken(user, { name: body.name, expiresInDays: body.expiresInDays }), 201);
+      }
+      default:
+        if (method === "DELETE" && rest[0] === "tokens" && rest[1] && rest.length === 2) {
+          await cms.auth.revokeApiToken(requireUser(ctx), rest[1]);
+          return noContent();
+        }
+        throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
+  }
+
+  async function handleUsers(ctx: Context, method: string, rest: string[]): Promise<Response> {
+    const user = requireUser(ctx);
+    const [id, action] = rest;
+    if (!id) {
+      if (method === "GET") {
+        return json({ docs: await cms.auth.listUsers(user) });
+      }
+      if (method === "POST") {
+        const body = await readJson(ctx.request);
+        const result = await cms.auth.inviteUser(user, { email: body.email, name: body.name, role: body.role });
+        return json(result.user, 201);
+      }
+    } else if (!action) {
+      if (method === "PATCH") {
+        const body = await readJson(ctx.request);
+        return json(await cms.auth.updateUser(user, id, { name: body.name, role: body.role, disabled: body.disabled }));
+      }
+      if (method === "DELETE") {
+        await cms.auth.deleteUser(user, id);
+        return noContent();
+      }
+    } else if (action === "invitation" && method === "POST") {
+      await cms.auth.resendInvitation(user, id);
+      return noContent();
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
+  function findOptions(url: URL): FindOptions<Fields> {
+    const params = url.searchParams;
+    const options: Record<string, unknown> = {};
+    const whereRaw = params.get("where");
+    if (whereRaw) {
+      try {
+        options.where = JSON.parse(whereRaw) as unknown;
+      } catch {
+        throw new HttpError(400, "invalid_where", "Parameter «where» ist kein gültiges JSON.");
+      }
+    }
+    const sort = params.get("sort");
+    if (sort) {
+      options.sort = sort.split(",").map((part) => part.trim()).filter(Boolean);
+    }
+    for (const key of ["limit", "page"] as const) {
+      const value = params.get(key);
+      if (value !== null) {
+        options[key] = Number(value);
+      }
+    }
+    if (params.get("pagination") === "false") {
+      options.pagination = false;
+    }
+    const status = params.get("status");
+    if (status) {
+      options.status = status;
+    }
+    const trash = params.get("trash");
+    if (trash) {
+      options.trash = trash;
+    }
+    Object.assign(options, localeOptions(url));
+    return options;
+  }
+
+  function localeOptions(url: URL): { locale?: string; fallback?: boolean } {
+    const locale = url.searchParams.get("locale");
+    const fallback = url.searchParams.get("fallback");
+    return { ...(locale ? { locale } : {}), ...(fallback === "false" ? { fallback: false } : {}) };
+  }
+
+  async function handleCollection(ctx: Context, method: string, slug: string, rest: string[]): Promise<Response> {
+    const api = (cms.as(ctx.identity.user).collections as Record<string, CollectionApi<Fields>>)[slug];
+    if (!api) {
+      throw new HttpError(404, "not_found", "Unbekannter Inhaltstyp.");
+    }
+    const [id, action] = rest;
+    if (!id) {
+      if (method === "GET") {
+        return json(await api.find(findOptions(ctx.url)));
+      }
+      if (method === "POST") {
+        const body = await readJson(ctx.request);
+        const doc = await api.create({
+          data: (body.data ?? {}) as never,
+          ...(body.status ? { status: body.status as Status } : {}),
+          ...(typeof body.locale === "string" ? { locale: body.locale } : {}),
+        });
+        return json(doc, 201);
+      }
+    } else if (!action) {
+      if (method === "GET") {
+        const doc = await api.findById(id, { ...localeOptions(ctx.url), includeTrash: ctx.url.searchParams.get("trash") === "include" });
+        if (!doc) {
+          throw new HttpError(404, "not_found", "Eintrag nicht gefunden.");
+        }
+        return json(doc);
+      }
+      if (method === "PATCH") {
+        const body = await readJson(ctx.request);
+        return json(
+          await api.update({
+            id,
+            data: (body.data ?? {}) as never,
+            ...(body.status ? { status: body.status as Status } : {}),
+            ...(typeof body.locale === "string" ? { locale: body.locale } : {}),
+          }),
+        );
+      }
+      if (method === "DELETE") {
+        if (ctx.url.searchParams.get("permanent") === "true") {
+          await api.purge(id);
+        } else {
+          await api.delete(id);
+        }
+        return noContent();
+      }
+    } else if (action === "restore" && method === "POST") {
+      return json(await api.restore(id));
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
+  async function handleGlobal(ctx: Context, method: string, slug: string | undefined): Promise<Response> {
+    const api = slug ? (cms.as(ctx.identity.user).globals as Record<string, GlobalApi<Fields>>)[slug] : undefined;
+    if (!slug || !api || !globalSlugs.has(slug)) {
+      throw new HttpError(404, "not_found", "Unbekannter Einzeleintrag.");
+    }
+    if (method === "GET") {
+      return json(await api.get(localeOptions(ctx.url)));
+    }
+    if (method === "PATCH") {
+      const body = await readJson(ctx.request);
+      return json(
+        await api.update({
+          data: (body.data ?? {}) as never,
+          ...(body.status ? { status: body.status as Status } : {}),
+          ...(typeof body.locale === "string" ? { locale: body.locale } : {}),
+        }),
+      );
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
+  async function route(ctx: Context): Promise<Response> {
+    const method = ctx.request.method.toUpperCase();
+    const [head, ...rest] = ctx.segments;
+    switch (head) {
+      case "openapi.json":
+        openApiCache ??= JSON.stringify(buildOpenApi(cms.config, { title: cms.auth.siteName, serverUrl: `${publicOrigin}${basePath}` }));
+        return new Response(openApiCache, { headers: { "content-type": "application/json; charset=utf-8" } });
+      case "auth":
+        return handleAuth(ctx, method, rest);
+      case "users":
+        return handleUsers(ctx, method, rest);
+      case "login-events": {
+        const user = requireUser(ctx);
+        const limit = Number(ctx.url.searchParams.get("limit") ?? 100);
+        const userId = ctx.url.searchParams.get("userId") ?? undefined;
+        return json({ docs: await cms.auth.listLoginEvents(user, { limit, ...(userId ? { userId } : {}) }) });
+      }
+      case "globals":
+        return handleGlobal(ctx, method, rest[0]);
+      default:
+        if (head && collectionSlugs.has(head)) {
+          return handleCollection(ctx, method, head, rest);
+        }
+        throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
+  }
+
+  return async function handle(request: Request): Promise<Response> {
+    try {
+      const url = new URL(request.url);
+      if (!url.pathname.startsWith(`${basePath}/`) && url.pathname !== basePath) {
+        throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+      }
+      const segments = url.pathname.slice(basePath.length).split("/").filter(Boolean).map(decodeURIComponent);
+      const method = request.method.toUpperCase();
+      const mutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
+      const ip = clientIp(request);
+      const identity = await identify(request);
+      if (mutating && identity.via !== "token") {
+        checkOrigin(request, url);
+      }
+      // Abgelaufene Sitzung beim Schreiben klar melden (der Editor zeigt dann die Anmeldung, ohne Eingaben zu verlieren).
+      const isAuthRoute = segments[0] === "auth";
+      if (mutating && identity.staleCookie && !isAuthRoute) {
+        throw new UnauthorizedError("Die Sitzung ist abgelaufen. Bitte erneut anmelden.");
+      }
+      const key = identity.apiTokenId ? `api:token:${identity.apiTokenId}` : identity.user ? `api:user:${identity.user.id}` : `api:ip:${ip}`;
+      const limit = await limiter.hit(key, perMinute, 60);
+      if (!limit.allowed) {
+        throw new RateLimitError("Zu viele Anfragen. Bitte kurz warten.", limit.retryAfterSeconds);
+      }
+      const response = await route({ request, url, segments, identity, ip });
+      if (identity.staleCookie && !response.headers.has("set-cookie")) {
+        response.headers.append("set-cookie", clearCookie(SESSION_COOKIE, secureCookies));
+      }
+      return response;
+    } catch (error) {
+      return errorResponse(error, options.onError);
+    }
+  };
+}

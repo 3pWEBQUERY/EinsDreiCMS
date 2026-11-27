@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createCms, defineCollection, defineConfig, defineGlobal, field } from "../src/index.js";
-import { createTestDatabase, migrate, tempDir, type TestDatabase } from "./helpers/db.js";
+import { defineCollection, defineConfig, defineGlobal, field } from "../src/index.js";
+import { createTestDatabase, migrate, tempDir, type TestDatabase, testCms } from "./helpers/db.js";
 
 const pages = defineCollection({
   slug: "pages",
@@ -31,13 +31,13 @@ const config = defineConfig({
 describe("Mehrsprachigkeit im Datenmodell", () => {
   let database: TestDatabase;
   let migrations: { dir: string; remove: () => Promise<void> };
-  let cms: ReturnType<typeof createCms<typeof config.collections, typeof config.globals>>;
+  let cms: ReturnType<typeof testCms<typeof config.collections, typeof config.globals>>;
 
   beforeAll(async () => {
     database = await createTestDatabase();
     migrations = await tempDir();
     await migrate(config, database.pool, migrations.dir);
-    cms = createCms(config, { pool: database.pool });
+    cms = testCms(config, database.pool);
   });
 
   afterAll(async () => {
@@ -57,51 +57,51 @@ describe("Mehrsprachigkeit im Datenmodell", () => {
   });
 
   it("speichert pro Sprache und fällt bei fehlender Übersetzung auf die Standardsprache zurück", async () => {
-    const page = await cms.collections.pages.create({
+    const page = await cms.system.collections.pages.create({
       data: { title: "Preise", slug: "preise", order: 2, seo: { description: "Unsere Preise" }, highlights: [{ text: "Happy Hour" }] },
     });
-    await cms.collections.pages.update({ id: page.id, locale: "fr", data: { title: "Tarifs", slug: "tarifs" } });
+    await cms.system.collections.pages.update({ id: page.id, locale: "fr", data: { title: "Tarifs", slug: "tarifs" } });
 
-    const de = await cms.collections.pages.findById(page.id);
+    const de = await cms.system.collections.pages.findById(page.id);
     expect(de).toMatchObject({ title: "Preise", slug: "preise", order: 2 });
 
-    const fr = await cms.collections.pages.findById(page.id, { locale: "fr" });
+    const fr = await cms.system.collections.pages.findById(page.id, { locale: "fr" });
     expect(fr).toMatchObject({ title: "Tarifs", slug: "tarifs", order: 2, seo: { description: "Unsere Preise" } });
     expect(fr?.highlights.map((item) => item.text)).toEqual(["Happy Hour"]);
 
-    const frOnly = await cms.collections.pages.findById(page.id, { locale: "fr", fallback: false });
+    const frOnly = await cms.system.collections.pages.findById(page.id, { locale: "fr", fallback: false });
     expect(frOnly).toMatchObject({ title: "Tarifs", seo: { description: null }, highlights: [] });
   });
 
   it("filtert und sortiert nach übersetzbaren Feldern in der gewünschten Sprache", async () => {
-    const found = await cms.collections.pages.find({ locale: "fr", where: { slug: { equals: "tarifs" } } });
+    const found = await cms.system.collections.pages.find({ locale: "fr", where: { slug: { equals: "tarifs" } } });
     expect(found.docs.map((doc) => doc.title)).toEqual(["Tarifs"]);
-    const none = await cms.collections.pages.find({ where: { slug: { equals: "tarifs" } } });
+    const none = await cms.system.collections.pages.find({ where: { slug: { equals: "tarifs" } } });
     expect(none.totalDocs).toBe(0);
   });
 
   it("prüft Eindeutigkeit pro Sprache", async () => {
-    await cms.collections.pages.create({ data: { title: "Tarifs DE", slug: "tarifs" } });
+    await cms.system.collections.pages.create({ data: { title: "Tarifs DE", slug: "tarifs" } });
     await expect(
-      cms.collections.pages.create({ data: { title: "Doppelt", slug: "preise" } }),
+      cms.system.collections.pages.create({ data: { title: "Doppelt", slug: "preise" } }),
     ).rejects.toMatchObject({ issues: [{ path: "slug" }] });
   });
 
   it("erlaubt das Veröffentlichen einer Übersetzung, wenn die Standardsprache die Pflichtfelder füllt", async () => {
-    const page = await cms.collections.pages.create({ data: { title: "Ambiente", slug: "ambiente" }, status: "published" });
-    const fr = await cms.collections.pages.update({ id: page.id, locale: "fr", data: { order: 3 }, status: "published" });
+    const page = await cms.system.collections.pages.create({ data: { title: "Ambiente", slug: "ambiente" }, status: "published" });
+    const fr = await cms.system.collections.pages.update({ id: page.id, locale: "fr", data: { order: 3 }, status: "published" });
     expect(fr.status).toBe("published");
     expect(fr.title).toBeNull();
   });
 
   it("lehnt unbekannte Sprachen ab", async () => {
-    await expect(cms.collections.pages.find({ locale: "it" })).rejects.toMatchObject({ issues: [{ path: "locale" }] });
+    await expect(cms.system.collections.pages.find({ locale: "it" })).rejects.toMatchObject({ issues: [{ path: "locale" }] });
   });
 
   it("übersetzt auch Einzeleinträge", async () => {
-    await cms.globals.notice.update({ data: { text: "Zutritt ab 18 Jahren" }, status: "published" });
-    await cms.globals.notice.update({ locale: "fr", data: { text: "Accès dès 18 ans" } });
-    expect((await cms.globals.notice.get()).text).toBe("Zutritt ab 18 Jahren");
-    expect((await cms.globals.notice.get({ locale: "fr" })).text).toBe("Accès dès 18 ans");
+    await cms.system.globals.notice.update({ data: { text: "Zutritt ab 18 Jahren" }, status: "published" });
+    await cms.system.globals.notice.update({ locale: "fr", data: { text: "Accès dès 18 ans" } });
+    expect((await cms.system.globals.notice.get()).text).toBe("Zutritt ab 18 Jahren");
+    expect((await cms.system.globals.notice.get({ locale: "fr" })).text).toBe("Accès dès 18 ans");
   });
 });

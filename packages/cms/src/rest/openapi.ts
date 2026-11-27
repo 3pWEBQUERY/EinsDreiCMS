@@ -1,0 +1,285 @@
+/**
+ * OpenAPI-3.1-Beschreibung der REST-Schnittstelle, erzeugt aus der Konfiguration.
+ * Daraus lassen sich z. B. Swift-Typen für iOS-Apps ableiten (swift-openapi-generator).
+ */
+import type { CmsConfig } from "../config/define.js";
+import { optionValue, type Field, type Fields } from "../config/fields.js";
+
+type Schema = Record<string, unknown>;
+
+function nullable(schema: Schema): Schema {
+  return { anyOf: [schema, { type: "null" }] };
+}
+
+function pascal(slug: string): string {
+  return slug
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+function fieldSchema(definition: Field, mode: "output" | "input"): Schema {
+  const description = definition.label ? { description: definition.label } : {};
+  switch (definition.type) {
+    case "text":
+      return nullable({
+        type: "string",
+        ...(definition.minLength === undefined ? {} : { minLength: definition.minLength }),
+        ...(definition.maxLength === undefined ? {} : { maxLength: definition.maxLength }),
+        ...description,
+      });
+    case "richText":
+      return nullable({ $ref: "#/components/schemas/RichTextDocument", ...description });
+    case "number":
+      return nullable({
+        type: definition.integer ? "integer" : "number",
+        ...(definition.min === undefined ? {} : { minimum: definition.min }),
+        ...(definition.max === undefined ? {} : { maximum: definition.max }),
+        ...description,
+      });
+    case "date":
+      return nullable({ type: "string", format: definition.mode === "date" ? "date" : "date-time", ...description });
+    case "select": {
+      const values = { type: "string", enum: definition.options.map(optionValue) };
+      return definition.hasMany ? { type: "array", items: values, uniqueItems: true, ...description } : nullable({ ...values, ...description });
+    }
+    case "checkbox":
+      return { type: "boolean", ...description };
+    case "relationship": {
+      const id = { type: "string", format: "uuid", description: `ID eines Eintrags aus «${definition.to}»` };
+      return definition.hasMany ? { type: "array", items: id, uniqueItems: true } : nullable(id);
+    }
+    case "group":
+      return objectSchema(definition.fields, mode, description);
+    case "list":
+      return {
+        type: "array",
+        items: objectSchema(definition.fields, mode, {}, true),
+        ...(definition.maxRows === undefined ? {} : { maxItems: definition.maxRows }),
+        ...description,
+      };
+  }
+}
+
+function objectSchema(fields: Fields, mode: "output" | "input", extra: Schema, withId = false): Schema {
+  const properties: Record<string, Schema> = {};
+  if (withId) {
+    properties.id = { type: "string", format: "uuid" };
+  }
+  for (const [name, definition] of Object.entries(fields)) {
+    properties[name] = fieldSchema(definition, mode);
+  }
+  return {
+    type: "object",
+    properties,
+    additionalProperties: false,
+    ...(mode === "output" ? { required: Object.keys(properties) } : {}),
+    ...extra,
+  };
+}
+
+const errorResponse = { $ref: "#/components/responses/Error" };
+const status = { type: "string", enum: ["draft", "published"] };
+
+export function buildOpenApi(config: CmsConfig, options: { title: string; serverUrl: string }): Schema {
+  const schemas: Record<string, Schema> = {
+    RichTextDocument: {
+      type: "object",
+      description: "Tiptap-/ProseMirror-Dokument",
+      properties: { type: { const: "doc" }, content: { type: "array", items: { type: "object" } } },
+      required: ["type", "content"],
+    },
+    Error: {
+      type: "object",
+      properties: {
+        error: {
+          type: "object",
+          properties: {
+            code: { type: "string" },
+            message: { type: "string" },
+            issues: { type: "array", items: { type: "object", properties: { path: { type: "string" }, message: { type: "string" } } } },
+          },
+          required: ["code", "message"],
+        },
+      },
+      required: ["error"],
+    },
+  };
+  const paths: Record<string, Schema> = {};
+  const localeParams = [
+    { name: "locale", in: "query", schema: { type: "string" } },
+    { name: "fallback", in: "query", schema: { type: "boolean", default: true } },
+  ];
+  const idParam = { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } };
+  const writeBody = (name: string) => ({
+    required: true,
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          properties: { data: { $ref: `#/components/schemas/${name}Input` }, status, locale: { type: "string" } },
+          required: ["data"],
+        },
+      },
+    },
+  });
+  const ok = (ref: string) => ({ description: "OK", content: { "application/json": { schema: { $ref: ref } } } });
+  const errors = { "401": errorResponse, "403": errorResponse, "404": errorResponse, "422": errorResponse, "429": errorResponse };
+
+  for (const collection of config.collections) {
+    const name = pascal(collection.slug);
+    schemas[`${name}Doc`] = objectSchema(collection.fields, "output", {
+      properties: {
+        id: { type: "string", format: "uuid" },
+        status,
+        authorId: nullable({ type: "string", format: "uuid" }),
+        createdAt: { type: "string", format: "date-time" },
+        updatedAt: { type: "string", format: "date-time" },
+        deletedAt: nullable({ type: "string", format: "date-time" }),
+        ...(objectSchema(collection.fields, "output", {}).properties as Schema),
+      },
+    });
+    (schemas[`${name}Doc`] as { required: string[] }).required = Object.keys(
+      (schemas[`${name}Doc`] as { properties: Schema }).properties,
+    );
+    schemas[`${name}Input`] = objectSchema(collection.fields, "input", {});
+    schemas[`${name}List`] = {
+      type: "object",
+      properties: {
+        docs: { type: "array", items: { $ref: `#/components/schemas/${name}Doc` } },
+        totalDocs: { type: "integer" },
+        limit: { type: "integer" },
+        page: { type: "integer" },
+        totalPages: { type: "integer" },
+        hasPrevPage: { type: "boolean" },
+        hasNextPage: { type: "boolean" },
+      },
+      required: ["docs", "totalDocs", "limit", "page", "totalPages", "hasPrevPage", "hasNextPage"],
+    };
+    const label = collection.labels?.plural ?? collection.slug;
+    paths[`/${collection.slug}`] = {
+      get: {
+        operationId: `list${name}`,
+        summary: `${label} auflisten`,
+        tags: [label],
+        parameters: [
+          { name: "where", in: "query", description: 'Filter als JSON, z. B. {"title":{"contains":"x"}}', schema: { type: "string" } },
+          { name: "sort", in: "query", description: "Feldpfade, mit - absteigend, durch Komma getrennt", schema: { type: "string" } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 500, default: 20 } },
+          { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+          { name: "status", in: "query", schema: status },
+          { name: "trash", in: "query", schema: { type: "string", enum: ["exclude", "include", "only"] } },
+          ...localeParams,
+        ],
+        responses: { "200": ok(`#/components/schemas/${name}List`), ...errors },
+      },
+      post: {
+        operationId: `create${name}`,
+        summary: `${collection.labels?.singular ?? collection.slug} anlegen`,
+        tags: [label],
+        requestBody: writeBody(name),
+        responses: { "201": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}`] = {
+      get: {
+        operationId: `get${name}`,
+        tags: [label],
+        parameters: [idParam, ...localeParams, { name: "trash", in: "query", schema: { type: "string", enum: ["include"] } }],
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+      patch: {
+        operationId: `update${name}`,
+        tags: [label],
+        parameters: [idParam],
+        requestBody: writeBody(name),
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+      delete: {
+        operationId: `delete${name}`,
+        summary: "In den Papierkorb legen; mit permanent=true endgültig löschen (nur aus dem Papierkorb)",
+        tags: [label],
+        parameters: [idParam, { name: "permanent", in: "query", schema: { type: "boolean" } }],
+        responses: { "204": { description: "Gelöscht" }, ...errors },
+      },
+    };
+    paths[`/${collection.slug}/{id}/restore`] = {
+      post: {
+        operationId: `restore${name}`,
+        tags: [label],
+        parameters: [idParam],
+        responses: { "200": ok(`#/components/schemas/${name}Doc`), ...errors },
+      },
+    };
+  }
+
+  for (const global of config.globals) {
+    const name = pascal(global.slug);
+    schemas[`${name}Global`] = objectSchema(global.fields, "output", {});
+    schemas[`${name}Input`] = objectSchema(global.fields, "input", {});
+    paths[`/globals/${global.slug}`] = {
+      get: {
+        operationId: `get${name}`,
+        tags: ["Einzeleinträge"],
+        parameters: localeParams,
+        responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
+      },
+      patch: {
+        operationId: `update${name}`,
+        tags: ["Einzeleinträge"],
+        requestBody: writeBody(name),
+        responses: { "200": ok(`#/components/schemas/${name}Global`), ...errors },
+      },
+    };
+  }
+
+  const authBody = (properties: Schema, required: string[]) => ({
+    required: true,
+    content: { "application/json": { schema: { type: "object", properties, required } } },
+  });
+  paths["/auth/login"] = {
+    post: {
+      operationId: "login",
+      summary: "Anmelden. Mit mode=token erhält eine App ein Zugriffstoken statt eines Cookies.",
+      tags: ["Anmeldung"],
+      security: [],
+      requestBody: authBody(
+        { email: { type: "string" }, password: { type: "string" }, mode: { type: "string", enum: ["cookie", "token"] } },
+        ["email", "password"],
+      ),
+      responses: { "200": { description: "Angemeldet oder zweiter Schritt nötig" }, "401": errorResponse, "429": errorResponse },
+    },
+  };
+  paths["/auth/login/2fa"] = {
+    post: {
+      operationId: "loginTwoFactor",
+      tags: ["Anmeldung"],
+      security: [],
+      requestBody: authBody(
+        { challenge: { type: "string" }, code: { type: "string" }, mode: { type: "string", enum: ["cookie", "token"] } },
+        ["challenge", "code"],
+      ),
+      responses: { "200": { description: "Angemeldet" }, "401": errorResponse, "422": errorResponse, "429": errorResponse },
+    },
+  };
+  paths["/auth/logout"] = { post: { operationId: "logout", tags: ["Anmeldung"], responses: { "204": { description: "Abgemeldet" } } } };
+  paths["/auth/me"] = { get: { operationId: "me", tags: ["Anmeldung"], responses: { "200": { description: "Angemeldeter Benutzer und Rechte" }, "401": errorResponse } } };
+
+  return {
+    openapi: "3.1.0",
+    info: { title: `${options.title} – EinsDrei-CMS`, version: "1" },
+    servers: [{ url: options.serverUrl }],
+    security: [{ cookieAuth: [] }, { bearerAuth: [] }],
+    paths,
+    components: {
+      schemas,
+      responses: {
+        Error: { description: "Fehler", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+      },
+      securitySchemes: {
+        cookieAuth: { type: "apiKey", in: "cookie", name: "einsdrei_session" },
+        bearerAuth: { type: "http", scheme: "bearer", description: "App-Zugriffstoken (beginnt mit ed_)" },
+      },
+    },
+  };
+}

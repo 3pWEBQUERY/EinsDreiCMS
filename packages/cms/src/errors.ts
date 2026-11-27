@@ -30,6 +30,22 @@ export class ValidationError extends CmsError {
 /** Eintrag existiert nicht (oder liegt im Papierkorb, wo das nicht erlaubt ist). */
 export class NotFoundError extends CmsError {}
 
+/** Nicht angemeldet oder Sitzung abgelaufen. */
+export class UnauthorizedError extends CmsError {}
+
+/** Angemeldet, aber ohne Recht für diese Aktion. */
+export class ForbiddenError extends CmsError {}
+
+/** Zu viele Versuche; `retryAfterSeconds` sagt, wann es wieder geht. */
+export class RateLimitError extends CmsError {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message);
+  }
+}
+
 /** Aktion ist im aktuellen Zustand nicht möglich (z. B. endgültig löschen, ohne im Papierkorb zu sein). */
 export class StateError extends CmsError {}
 

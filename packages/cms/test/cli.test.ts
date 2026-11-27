@@ -78,6 +78,16 @@ describe("Befehl einsdrei", () => {
     expect(output).toContain("migrate:generate");
   });
 
+  it("lädt per Befehl die erste Person ein und gibt den Einladungslink aus", async () => {
+    const env = { DATABASE_URL: database.url, EINSDREI_SECRET: "x".repeat(40), PUBLIC_URL: "https://lollis.ch" };
+    expect(await runCli(["user:invite", "--email", "chefin@example.ch", "--role", "admin"], { ...io(), env: { DATABASE_URL: database.url } })).toBe(2);
+    expect(await runCli(["user:invite", "--email", "chefin@example.ch", "--role", "admin", "--name", "Chefin"], { ...io(), env })).toBe(0);
+    expect(output).toContain("Eingeladen: chefin@example.ch (admin)");
+    expect(output).toMatch(/https:\/\/lollis\.ch\/admin\/einladung\?token=[\w-]+/);
+    expect(await runCli(["user:invite", "--email", "chefin@example.ch", "--role", "admin"], { ...io(), env })).toBe(1);
+    expect(errors).toContain("bereits ein Konto");
+  });
+
   it("liest Umbenennungen für Tabellen und Spalten", () => {
     expect(parseRenames(["faqs=questions", "pages.title=headline"])).toEqual({
       tables: { faqs: "questions" },

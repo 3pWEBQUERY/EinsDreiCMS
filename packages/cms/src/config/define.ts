@@ -1,3 +1,9 @@
+import {
+  BUILT_IN_ROLES,
+  type CollectionAccess,
+  type GlobalAccess,
+  type RoleConfig,
+} from "../auth/access.js";
 import { ConfigError } from "../errors.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
 import { optionValue, type Field, type Fields } from "./fields.js";
@@ -18,6 +24,8 @@ export interface CollectionConfig<Slug extends string = string, F extends Fields
    * Mit `false` gilt jeder gespeicherte Eintrag als veröffentlicht und vollständig.
    */
   readonly drafts?: boolean;
+  /** Rechte pro Aktion. Nicht angegebene Aktionen folgen den Standardrechten. */
+  readonly access?: CollectionAccess;
 }
 
 export interface GlobalConfig<Slug extends string = string, F extends Fields = Fields> {
@@ -26,6 +34,7 @@ export interface GlobalConfig<Slug extends string = string, F extends Fields = F
   readonly label?: string;
   readonly fields: F;
   readonly drafts?: boolean;
+  readonly access?: GlobalAccess;
 }
 
 export interface LocaleConfig {
@@ -39,6 +48,16 @@ export interface LocalizationConfig {
   readonly defaultLocale: string;
 }
 
+export interface AuthConfig {
+  /**
+   * Rollen des Projekts. «admin» und «editor» gibt es immer; ihre Anzeigenamen lassen sich hier ändern.
+   * Weitere Rollen (z. B. «member») werden hier ergänzt.
+   */
+  readonly roles?: Readonly<Record<string, RoleConfig>>;
+  /** Sitzungsdauer. Standard: 12 Stunden ohne Aktivität, höchstens 7 Tage. */
+  readonly session?: { readonly idleHours?: number; readonly maxDays?: number };
+}
+
 export interface CmsConfigInput<
   C extends readonly CollectionConfig[] = readonly CollectionConfig[],
   G extends readonly GlobalConfig[] = readonly GlobalConfig[],
@@ -46,6 +65,7 @@ export interface CmsConfigInput<
   readonly collections: C;
   readonly globals?: G;
   readonly localization?: LocalizationConfig;
+  readonly auth?: AuthConfig;
 }
 
 export interface CmsConfig<
@@ -55,6 +75,9 @@ export interface CmsConfig<
   readonly collections: C;
   readonly globals: G;
   readonly localization: LocalizationConfig | undefined;
+  /** Alle Rollen des Projekts (eingebaute und eigene). */
+  readonly roles: Readonly<Record<string, RoleConfig>>;
+  readonly session: { readonly idleHours: number; readonly maxDays: number };
   /** Abgeleitetes Datenbankmodell (Tabellen, Spalten, Speicherplan pro Feld). */
   readonly model: BuiltModel;
 }
@@ -78,11 +101,23 @@ export function defineConfig<
 >(input: CmsConfigInput<C, G>): CmsConfig<C, G> {
   const globals = (input.globals ?? []) as G;
   validateConfig(input.collections, globals, input.localization);
-  const model = buildSchemaModel(input.collections, globals);
+  const roles = { ...BUILT_IN_ROLES, ...input.auth?.roles };
+  for (const role of Object.keys(roles)) {
+    if (!ROLE_PATTERN.test(role)) {
+      throw new ConfigError(`Rolle «${role}»: Name aus Kleinbuchstaben, Ziffern und Unterstrichen (z. B. «member»).`);
+    }
+  }
+  const session = { idleHours: input.auth?.session?.idleHours ?? 12, maxDays: input.auth?.session?.maxDays ?? 7 };
+  if (!(session.idleHours > 0 && session.maxDays > 0 && session.idleHours <= session.maxDays * 24)) {
+    throw new ConfigError("Sitzungsdauer: idleHours und maxDays müssen positiv sein, idleHours höchstens maxDays × 24.");
+  }
+  const model = buildSchemaModel(input.collections, globals, Object.keys(roles));
   return {
     collections: input.collections,
     globals,
     localization: input.localization,
+    roles,
+    session,
     model,
   };
 }
@@ -90,6 +125,10 @@ export function defineConfig<
 const SLUG_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const FIELD_NAME_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
 const LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
+const ROLE_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+/** Slugs, die als Pfade der REST-Schnittstelle belegt sind. */
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events"]);
 
 /** Namen, die das System für eigene Spalten verwendet. */
 export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([
@@ -138,6 +177,9 @@ function validateConfig(
       throw new ConfigError(
         `${what} «${entity.slug}»: Slug muss aus Kleinbuchstaben, Ziffern und Bindestrichen bestehen (z. B. «faq-items»).`,
       );
+    }
+    if (RESERVED_SLUGS.has(entity.slug) || entity.slug.startsWith("einsdrei")) {
+      throw new ConfigError(`${what} «${entity.slug}»: Dieser Slug ist für das System reserviert.`);
     }
     if (slugs.has(entity.slug)) {
       throw new ConfigError(`Slug «${entity.slug}» ist doppelt vergeben.`);
