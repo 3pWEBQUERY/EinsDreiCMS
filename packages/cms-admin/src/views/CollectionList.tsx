@@ -1,5 +1,5 @@
 import { titleFieldOf, type AuthUser, type CollectionApi, type CollectionConfig, type Field, type Fields } from "@einsdrei/cms";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import type { AdminContext } from "../context.js";
 
 export type Query = Record<string, string | string[] | undefined>;
@@ -104,6 +104,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
     page,
   });
   const listPath = `${ctx.basePath}/inhalte/${collection.slug}`;
+  const canCreate = ctx.cms.permissions(user)[collection.slug]?.create === true;
   const href = (changes: Record<string, string | undefined>) => {
     const params = new URLSearchParams();
     const merged = { q: search || undefined, filter: filter === "all" ? undefined : filter, sort: sort === "-updatedAt" ? undefined : sort, ...changes };
@@ -124,6 +125,12 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
     <>
       <div className="ed-page-head">
         <h1 className="ed-page-title">{label}</h1>
+        {canCreate ? (
+          <a className="ed-button ed-button--primary ed-page-head__action" href={`${listPath}/neu`}>
+            <Plus className="ed-icon" aria-hidden />
+            {`${collection.labels?.singular ?? "Eintrag"} anlegen`}
+          </a>
+        ) : null}
       </div>
 
       <div className="ed-toolbar">
@@ -183,7 +190,12 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
           </div>
         ) : (
           <div className="ed-empty">
-            <p>{`Noch keine Einträge in «${label}». Neue Einträge erscheinen hier, sobald sie angelegt sind.`}</p>
+            <p>{`Noch keine Einträge in «${label}».`}</p>
+            {canCreate ? (
+              <a className="ed-button ed-button--primary" href={`${listPath}/neu`}>
+                {`${collection.labels?.singular ?? "Eintrag"} anlegen`}
+              </a>
+            ) : null}
           </div>
         )
       ) : (
@@ -205,7 +217,11 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                     aria-sort={isActive ? (descending ? "descending" : "ascending") : undefined}
                   >
                     {column.sortable ? (
-                      <a className="ed-sort" href={href({ sort: nextSort === "-updatedAt" ? undefined : nextSort, page: undefined })}>
+                      <a
+                        className="ed-sort"
+                        href={href({ sort: nextSort === "-updatedAt" ? undefined : nextSort, page: undefined })}
+                        aria-label={`${column.label}, ${isActive ? `sortiert ${descending ? "absteigend" : "aufsteigend"}` : "sortieren"}`}
+                      >
                         {column.label}
                         {isActive ? (
                           descending ? (
@@ -216,9 +232,6 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                         ) : (
                           <ArrowUpDown className="ed-icon" aria-hidden />
                         )}
-                        <span className="ed-sr-only">
-                          {isActive ? `, sortiert ${descending ? "absteigend" : "aufsteigend"}` : ", sortieren"}
-                        </span>
                       </a>
                     ) : (
                       column.label
@@ -238,7 +251,9 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                       const title = record[column.key];
                       return (
                         <th key={column.key} scope="row" className="ed-cell-title">
-                          {typeof title === "string" && title ? title : <span className="ed-page-meta">Ohne Titel</span>}
+                          <a className="ed-row-link" href={`${listPath}/${doc.id}`}>
+                            {typeof title === "string" && title ? title : "Ohne Titel"}
+                          </a>
                         </th>
                       );
                     }

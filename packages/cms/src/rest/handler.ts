@@ -6,7 +6,6 @@
 import type { AuthUser } from "../auth/access.js";
 import type { SessionResult } from "../auth/service.js";
 import type { CollectionConfig, GlobalConfig } from "../config/define.js";
-import { can, readMode } from "../data/actor.js";
 import type { Cms } from "../data/client.js";
 import type { CollectionApi, FindOptions, GlobalApi, Status } from "../data/types.js";
 import { RateLimiter } from "../auth/rate-limit.js";
@@ -141,20 +140,6 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     return json({ user: session.user, expiresAt: session.expiresAt }, 200, { "set-cookie": cookie(session) });
   }
 
-  function permissions(user: AuthUser | null) {
-    const actor = { kind: "user", user } as const;
-    const result: Record<string, Record<string, boolean | "published">> = {};
-    for (const entity of cms.config.model.entities.values()) {
-      result[entity.slug] = {
-        read: readMode(actor, entity),
-        ...(entity.kind === "collection" ? { create: can(actor, entity, "create"), delete: can(actor, entity, "delete") } : {}),
-        update: can(actor, entity, "update"),
-        publish: can(actor, entity, "publish"),
-      };
-    }
-    return result;
-  }
-
   async function handleAuth(ctx: Context, method: string, rest: string[]): Promise<Response> {
     const route = `${method} ${rest.join("/")}`;
     switch (route) {
@@ -179,13 +164,18 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         await cms.auth.logout(ctx.identity.sessionToken);
         return noContent({ "set-cookie": clearCookie(SESSION_COOKIE, secureCookies) });
       }
+      case "PATCH me": {
+        const user = requireUser(ctx);
+        const body = await readJson(ctx.request);
+        return json(await cms.auth.updateProfile(user, { name: body.name }));
+      }
       case "GET me": {
         const user = requireUser(ctx);
         const me = await cms.auth.me(user);
         return json({
           user: me,
           role: { key: me.role, ...cms.auth.roles[me.role] },
-          permissions: permissions(user),
+          permissions: cms.permissions(user),
           recoveryCodesRemaining: me.totpEnabled ? await cms.auth.remainingRecoveryCodes(user) : 0,
         });
       }

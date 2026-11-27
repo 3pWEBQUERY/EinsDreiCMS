@@ -2,6 +2,25 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 2
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Host-App in Etappe 2 | `apps/lollis` vorgezogen, zunächst mit Verwaltungsbereich und Inhaltstyp «Seite». | Entscheid Alexander. |
+| E-Mail | SMTP (nodemailer), Anbieter später. Ohne SMTP landen E-Mails im Server-Protokoll. | Entscheid Alexander. Vor dem Livegang muss SMTP_URL gesetzt sein. |
+| Umfang Anmeldung | Vollständig in Etappe 2: Einladung, Passwort zurücksetzen, Zwei-Faktor (TOTP) mit Wiederherstellungscodes, Begrenzung, Protokoll. | Entscheid Alexander. |
+| Umfang REST | Vollständig: CRUD aus dem Schema, OpenAPI, App-Token, Anfragebegrenzung. | Entscheid Alexander. |
+| Rollen und Standardrechte | Eingebaut: `admin` (alles), `editor` (lesen, anlegen, ändern; nicht veröffentlichen, nicht löschen). Projekte überschreiben pro Inhaltstyp und Aktion. | PRD: «Redakteur … je nach Projekt veröffentlichen». |
+| Veröffentlichte Einträge ändern | Braucht das Veröffentlichungsrecht (auch Zurückziehen). | Sonst könnte ein Redakteur ohne Recht den sichtbaren Stand ändern. Ab Etappe 3 kann man an einem Entwurf neben dem veröffentlichten Stand arbeiten. |
+| Erster Administrator | Nur über `einsdrei user:invite`, keine offene Einrichtungsseite. | Auf einem frischen Server könnte sonst eine fremde Person zuerst zugreifen. |
+| Sitzungen | Zufälliges Token im HttpOnly-Cookie (SameSite=Lax, Secure bei https), in der Datenbank nur als SHA-256. 12 h ohne Aktivität, höchstens 7 Tage. | PRD: Sitzungen als HttpOnly-Cookie. |
+| CSRF | Schreibende Anfragen mit Cookie brauchen passende `Origin` (bzw. `Sec-Fetch-Site`) und JSON als Content-Type. App-Token sind ausgenommen. | Schutz gegen fremde Seiten ohne zusätzliches Token. |
+| Zwei-Faktor-Geheimnis | AES-256-GCM-verschlüsselt mit Schlüssel aus `EINSDREI_SECRET`. Bereits benutzte Codes sind ungültig. | Ein Datenbank-Leck verrät keine Geheimnisse. |
+| Anfragebegrenzung | In Postgres (Tabelle `einsdrei_rate_limits`), nicht im Speicher. | PRD: Postgres einzige Abhängigkeit; stimmt auch bei mehreren App-Instanzen. |
+| Kern in Next.js | `serverExternalPackages: ["@einsdrei/cms"]`; Fehler werden über ein Kennzeichen erkannt. | Next.js hatte den Kern doppelt gebündelt (Fehlerklassen, Pool). |
+| Lint für Barrierefreiheit | Statt `eslint-plugin-jsx-a11y` (unterstützt ESLint 10 nicht) prüft axe-core die gerenderten Seiten in den Browser-Tests. | Prüft das Ergebnis statt den Quelltext. |
+| Browser-Tests schon in Etappe 2 | Playwright mit axe für alle Ansichten des Verwaltungsbereichs. | Nicht verlangt (ab Etappe 4), aber die Oberfläche ist da und soll geprüft sein. |
+
 ## 27.11.2026 – Railway-Projekt «lollis.ch»
 
 Auf Wunsch von Alexander bereits nach Etappe 1 angelegt (statt erst in Etappe 3).

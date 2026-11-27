@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
-import { useId, useState, type InputHTMLAttributes } from "react";
+import { useId, useState, type InputHTMLAttributes, type Ref } from "react";
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
@@ -9,10 +9,11 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   error?: string | undefined;
   /** Passwortfeld mit Knopf zum Ein- und Ausblenden. */
   revealable?: boolean;
+  ref?: Ref<HTMLInputElement>;
 }
 
 /** Eingabefeld mit Beschriftung, Hinweis und Fehler am Feld (verbunden über aria-describedby). */
-export function TextField({ label, hint, error, revealable, type, ...input }: TextFieldProps) {
+export function TextField({ label, hint, error, revealable, type, ref, ...input }: TextFieldProps) {
   const id = useId();
   const [revealed, setRevealed] = useState(false);
   const hintId = hint ? `${id}-hint` : undefined;
@@ -26,6 +27,7 @@ export function TextField({ label, hint, error, revealable, type, ...input }: Te
       <div className="ed-input-wrap">
         <input
           {...input}
+          ref={ref}
           id={id}
           type={revealable && revealed ? "text" : type}
           className={`ed-input${revealable ? " ed-input--with-action" : ""}`}

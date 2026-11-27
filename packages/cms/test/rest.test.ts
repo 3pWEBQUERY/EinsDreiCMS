@@ -182,6 +182,13 @@ describe("REST-Schnittstelle", () => {
     expect((events.body as { docs: unknown[] }).docs.length).toBeGreaterThan(0);
   });
 
+  it("ändert den eigenen Namen über /auth/me", async () => {
+    const client = await loggedIn();
+    const changed = await client.request("PATCH", "/auth/me", { name: "Chefin" });
+    expect(changed.body).toMatchObject({ name: "Chefin" });
+    expect((await client.request("PATCH", "/auth/me", { name: "x".repeat(101) })).status).toBe(422);
+  });
+
   it("antwortet bei «Passwort vergessen» immer gleich", async () => {
     const client = createClient(handler, { ip: "192.0.2.70" });
     const known = await client.request("POST", "/auth/password/forgot", { email: "admin@example.ch" });

@@ -550,6 +550,13 @@ export class AuthService {
     return toUserRecord(await this.mustUser(actor.id));
   }
 
+  /** Eigenes Profil ändern (zurzeit der Name). */
+  async updateProfile(actor: AuthUser, args: { name?: unknown }): Promise<UserRecord> {
+    const name = this.parseName(args.name);
+    await this.db.execute(sql`UPDATE ${USERS} SET "name" = ${name}, "updated_at" = now() WHERE "id" = ${actor.id}`);
+    return toUserRecord(await this.mustUser(actor.id));
+  }
+
   async listUsers(actor: AuthUser): Promise<UserRecord[]> {
     this.requireAdmin(actor);
     const result = await this.db.execute<UserRow>(sql`SELECT * FROM ${USERS} ORDER BY lower(coalesce("name", "email"))`);

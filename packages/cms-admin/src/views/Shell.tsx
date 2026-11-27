@@ -1,5 +1,5 @@
-import type { AuthUser } from "@einsdrei/cms";
-import { FileText, Layers, X } from "lucide-react";
+import { ADMIN_ROLE, type AuthUser } from "@einsdrei/cms";
+import { FileText, Layers, Users, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoutButton } from "../client/LogoutButton.js";
 import { PanelToggle } from "../client/PanelToggle.js";
@@ -20,8 +20,8 @@ export interface PanelSection {
 interface ShellProps {
   ctx: AdminContext;
   user: AuthUser;
-  /** Aktiver Hauptbereich; weitere Bereiche (Benutzer) folgen mit ihren Ansichten. */
-  area: "content" | "users";
+  /** Aktiver Hauptbereich. */
+  area: "content" | "users" | "account";
   panelTitle: string;
   sections: PanelSection[];
   children: ReactNode;
@@ -57,15 +57,24 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
                 <span className="ed-nav__label">Inhalte</span>
               </a>
             </li>
+            {user.role === ADMIN_ROLE ? (
+              <li>
+                <a className="ed-nav__link" href={`${ctx.basePath}/benutzer`} aria-current={areaCurrent(area, "users")}>
+                  <Users className="ed-icon" aria-hidden />
+                  <span className="ed-nav__label">Benutzer</span>
+                </a>
+              </li>
+            ) : null}
           </ul>
         </nav>
         <div className="ed-header__end">
-          <span className="ed-user">
+          <a className="ed-user" href={`${ctx.basePath}/konto`} aria-current={areaCurrent(area, "account")} title="Mein Konto">
             <span className="ed-avatar" aria-hidden>
               {initials(user)}
             </span>
             <span className="ed-user__name">{user.name ?? user.email}</span>
-          </span>
+            <span className="ed-sr-only">, Mein Konto</span>
+          </a>
           <LogoutButton apiPath={ctx.apiPath} loginPath={`${ctx.basePath}/anmelden`} />
         </div>
       </header>

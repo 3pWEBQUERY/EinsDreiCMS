@@ -6,7 +6,7 @@ import type { CmsConfig, CollectionConfig, GlobalConfig } from "../config/define
 import { buildDrizzleTables, type DynamicTable } from "../db/tables.js";
 import { CmsError } from "../errors.js";
 import type { Mailer } from "../mail/mailer.js";
-import { SYSTEM_ACTOR, type Actor } from "./actor.js";
+import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
 import { createTables, type Database } from "./executor.js";
@@ -33,6 +33,8 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   readonly system: ScopedCms<C, G>;
   /** Rechte eines angemeldeten Benutzers oder eines Besuchers (`null`). REST und Editor nutzen nur das. */
   as(user: AuthUser | null): ScopedCms<C, G>;
+  /** Rechte eines Benutzers pro Inhaltstyp und Einzeleintrag (für Oberflächen: nur zeigen, was erlaubt ist). */
+  permissions(user: AuthUser | null): Record<string, EntityPermissions>;
   /** Anmeldung, Benutzer, Sitzungen, Token. */
   readonly auth: AuthService;
   /** Drizzle-Datenbank für eigene Abfragen in Projekten und Modulen. */
@@ -42,6 +44,15 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   readonly pool: pg.Pool;
   /** Schliesst den Verbindungspool, sofern er von `createCms` angelegt wurde. */
   close(): Promise<void>;
+}
+
+export interface EntityPermissions {
+  /** `true` alles, `"published"` nur Veröffentlichtes, `false` nichts. */
+  read: boolean | "published";
+  create: boolean;
+  update: boolean;
+  publish: boolean;
+  delete: boolean;
 }
 
 export interface CreateCmsOptions {
@@ -114,6 +125,21 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     config,
     system: scoped(SYSTEM_ACTOR),
     as: (user) => scoped({ kind: "user", user }),
+    permissions(user) {
+      const actor: Actor = { kind: "user", user };
+      const result: Record<string, EntityPermissions> = {};
+      for (const entity of config.model.entities.values()) {
+        const isCollection = entity.kind === "collection";
+        result[entity.slug] = {
+          read: readMode(actor, entity),
+          create: isCollection && can(actor, entity, "create"),
+          update: can(actor, entity, "update"),
+          publish: can(actor, entity, "publish"),
+          delete: isCollection && can(actor, entity, "delete"),
+        };
+      }
+      return result;
+    },
     auth,
     db,
     tables: tableMap,

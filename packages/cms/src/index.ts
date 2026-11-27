@@ -78,6 +78,7 @@ export {
   type Cms,
   type CollectionsApi,
   type CreateCmsOptions,
+  type EntityPermissions,
   type GlobalsApi,
   type ScopedCms,
 } from "./data/client.js";
@@ -131,3 +132,4 @@ export type { SchemaModel, TableModel } from "./model/schema.js";
 export { createRestHandler, SESSION_COOKIE, type RestHandlerOptions } from "./rest/handler.js";
 export { buildOpenApi } from "./rest/openapi.js";
 export { uuidv7 } from "./uuid.js";
+export { emptyData as emptyEntry } from "./data/values.js";

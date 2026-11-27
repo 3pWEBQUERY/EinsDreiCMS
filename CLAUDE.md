@@ -11,7 +11,10 @@ Getroffene Entscheide stehen in `docs/entscheide.md`, Bauberichte in `docs/beric
 - PostgreSQL (eine Datenbank pro Projekt; produktiv auf Railway, Image `postgres-ssl:18`)
 - Drizzle ORM (Abfragen), eigener Migrations-Generator (SQL-Dateien), `pg` als Treiber
 - Zod 4 (Validierung), Vitest 5 (Tests), ESLint 10 + typescript-eslint (strict-type-checked)
-- Später: Next.js (App Router), Tiptap, S3-kompatibler Bucket, Playwright
+- Next.js 16 (App Router, Turbopack), React 19, Tiptap 3 (Rich-Text), lucide-react (Icons), Inter (selbst ausgeliefert)
+- Anmeldung: Argon2id (@node-rs/argon2), TOTP (otpauth), E-Mail über SMTP (nodemailer)
+- Browser-Tests: Playwright 1.63 (passend zum vorinstallierten Chromium) mit axe-core
+- Später: S3-kompatibler Bucket
 
 TypeScript bleibt auf 6.0.x, weil typescript-eslint TypeScript 7 noch nicht unterstützt.
 
@@ -24,7 +27,9 @@ pnpm check                    # typecheck + lint + test (muss vor jedem Etappen-
 pnpm typecheck
 pnpm lint
 pnpm test                     # Tests gegen echte Postgres-Instanz (TEST_DATABASE_URL oder DATABASE_URL)
-pnpm build                    # Pakete nach dist/
+pnpm build                    # Pakete nach dist/ (vor typecheck nötig; pnpm check macht das)
+pnpm --filter lollis e2e      # Browser-Tests (baut die App, Port 3100, Datenbank lollis_e2e)
+pnpm --filter lollis dev      # App lokal (braucht apps/lollis/.env.local, siehe .env.example)
 ```
 
 Im Projekt (ab Etappe 3: `apps/lollis`):
@@ -36,6 +41,7 @@ einsdrei migrate:generate --allow-data-loss # Löschen ausdrücklich erlauben
 einsdrei migrate                            # ausstehende Migrationen ausführen (DATABASE_URL)
 einsdrei migrate:status
 einsdrei migrate:check                      # CI: weicht die Konfiguration von den Migrationen ab?
+einsdrei user:invite --email x --role admin # Person einladen, Link wird ausgegeben (erster Administrator)
 ```
 
 ## Ordnerstruktur
@@ -49,14 +55,27 @@ packages/
     src/validation/       Zod-Schemas (Entwurf/Veröffentlichen), deutsche Meldungen
     src/data/             Lesen, Schreiben, Filtern, Papierkorb, Einzeleinträge
     src/db/               Drizzle-Tabellen aus dem Modell
+    src/auth/             Rollen, Rechte, Anmeldung, Sitzungen, Zwei-Faktor, Token, Anfragebegrenzung
+    src/mail/             E-Mail (SMTP, Postausgang) und Vorlagen
+    src/rest/             REST-Handler (Web-Request → Response), OpenAPI
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
     test/                 Vitest gegen echte Postgres-Instanz
+  cms-admin/              @einsdrei/cms-admin – Verwaltungsbereich
+    src/index.tsx         createAdmin(cms) → Page, generateMetadata; AdminDocument (Server)
+    src/client-entry.ts   @einsdrei/cms-admin/client – nur Client-Code (z. B. error.tsx)
+    src/client/           Client-Komponenten (Formulare, Feld-Editoren, Dialoge)
+    src/views/            Server-Ansichten (Liste, Formular, Benutzer, Konto)
+    src/styles/           tokens.css (Design-Tokens), admin.css
   cms-editor/             @einsdrei/cms-editor (Etappe 4)
-  cms-admin/              @einsdrei/cms-admin (Etappe 2)
   cms-module-*/           Module (Etappe 6)
 apps/
-  lollis/                 Kundenprojekt: nur Konfiguration, Blöcke, Design (ab Etappe 3)
+  lollis/                 Kundenprojekt: Konfiguration, Einbindung, Blöcke, Design
+    einsdrei.config.ts    Inhaltsmodell
+    migrations/           erzeugte SQL-Migrationen (eingecheckt)
+    app/(admin)/          Verwaltungsbereich (eigenes Root-Layout)
+    app/api/v1/           REST-Schnittstelle
+    e2e/                  Playwright-Tests
 docs/                     PRD, Entscheide, Design, Bauberichte
 ```
 
@@ -76,6 +95,10 @@ Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
 - **Barrierefreiheit WCAG 2.2 AA** in Admin und öffentlicher Seite: Kontraste, sichtbarer Fokus, Tastatur, Alternativtexte.
 - **Admin-Design:** dunkel, ruhig, Inter; gemeinsame Komponenten in `packages/cms-admin`, der Editor nutzt sie mit. Werte in `docs/design-admin.md`. Keine Funktionen aus den Referenzbildern nachbauen, die nicht im PRD stehen.
 - **lollis.ch-Design:** eigene Tokens (hell/dunkel), Werte in `docs/design-lollis.md`; Schriften selbst ausliefern.
+- **Zugriff im Code:** `cms.as(benutzer)` für alles, was von aussen kommt (REST, Verwaltung, Editor); `cms.system` nur für Skripte, Importe, Hooks.
+- **Fehler des Kerns** über `isCmsError`/`code` erkennen, nie über `instanceof` (Pakete können doppelt gebündelt sein).
+- **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
+- **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.
 - Code privat, keine Veröffentlichung auf npm. Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).
 
 ## Datenmodell (Kurzfassung)
