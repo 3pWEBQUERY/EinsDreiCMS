@@ -43,6 +43,8 @@ function stripTags(html: string): string {
 /** Text in Zeilen, wie er im Browser erscheint (Absätze, Umbrüche, Listen). */
 function lines(html: string): string[] {
   const cleaned = html
+    // Ein abgeschnittener Ausschnitt kann mitten in einem Tag enden («<div id="copyright" class="»).
+    .replace(/<[^>]*$/, "")
     .replace(/<(script|style|noscript|form)[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .replace(/<br\s*\/?>|<\/(p|h\d|li|tr|div|td|th)>/gi, "\n");
   return cleaned
