@@ -109,7 +109,7 @@ Ergebnis in der Build-Umgebung:
 - Typprüfung und Lint ohne Fehler in allen drei Paketen
 - **103 von 103** Tests gegen Postgres
 - **12 von 12** Browser-Tests
-- Die CI auf GitHub mit Postgres 18 war bei den Zwischenständen grün.
+- CI auf GitHub (Postgres 18, inklusive Browser-Tests): grün ab Commit `c25015a`. Die Läufe für die Zwischenstände «Teil 2» und «Teil 3» scheiterten, weil der Build-Befehl `--filter ./packages/**` ohne Anführungszeichen stand und die Shell die Ordnernamen einsetzte. Lokal fiel das wegen vorhandener `dist`-Ordner nicht auf; behoben in `c25015a`.
 
 ## Abnahmekriterien aus dem PRD
 
