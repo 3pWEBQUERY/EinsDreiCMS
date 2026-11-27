@@ -5,7 +5,7 @@ import { createJiti } from "jiti";
 import pg from "pg";
 import type { CmsConfig } from "../config/define.js";
 import { createCms } from "../data/client.js";
-import { CmsError } from "../errors.js";
+import { CmsError, isCmsError } from "../errors.js";
 import { createSmtpMailer, OutboxMailer } from "../mail/mailer.js";
 import type { RenameHints } from "../migrations/diff.js";
 import { checkMigrations, generateMigration } from "../migrations/files.js";
@@ -170,7 +170,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return 2;
     }
   } catch (error) {
-    if (error instanceof CmsError) {
+    if (isCmsError(error)) {
       io.err(`${error.message}\n`);
       return 1;
     }

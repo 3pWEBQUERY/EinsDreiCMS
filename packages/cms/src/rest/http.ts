@@ -1,20 +1,14 @@
-import {
-  CmsError,
-  ForbiddenError,
-  NotFoundError,
-  RateLimitError,
-  StateError,
-  UnauthorizedError,
-  ValidationError,
-} from "../errors.js";
+import { isCmsError, type FieldIssue } from "../errors.js";
 
-export class HttpError extends CmsError {
+/** HTTP-Fehler der Schnittstelle selbst (z. B. falscher Content-Type). */
+export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
   ) {
     super(message);
+    this.name = "HttpError";
   }
 }
 
@@ -35,29 +29,30 @@ export interface ErrorBody {
 /** Übersetzt Fehler des Kerns in HTTP-Antworten; unbekannte Fehler verraten keine Details. */
 export function errorResponse(error: unknown, onError?: (error: unknown) => void): Response {
   const body = (code: string, message: string): ErrorBody => ({ error: { code, message } });
-  if (error instanceof ValidationError) {
-    return json({ error: { code: "validation", message: "Ungültige Eingabe", issues: error.issues } } satisfies ErrorBody, 422);
-  }
-  if (error instanceof UnauthorizedError) {
-    return json(body("unauthorized", error.message), 401);
-  }
-  if (error instanceof ForbiddenError) {
-    return json(body("forbidden", error.message), 403);
-  }
-  if (error instanceof NotFoundError) {
-    return json(body("not_found", error.message), 404);
-  }
-  if (error instanceof StateError) {
-    return json(body("conflict", error.message), 409);
-  }
-  if (error instanceof RateLimitError) {
-    return json(body("rate_limited", error.message), 429, { "retry-after": String(error.retryAfterSeconds) });
-  }
   if (error instanceof HttpError) {
     return json(body(error.code, error.message), error.status);
   }
-  if (error instanceof CmsError) {
-    return json(body("bad_request", error.message), 400);
+  if (isCmsError(error)) {
+    switch (error.code) {
+      case "validation": {
+        const issues = (error as { issues?: readonly FieldIssue[] }).issues ?? [];
+        return json({ error: { code: "validation", message: "Ungültige Eingabe", issues } } satisfies ErrorBody, 422);
+      }
+      case "unauthorized":
+        return json(body("unauthorized", error.message), 401);
+      case "forbidden":
+        return json(body("forbidden", error.message), 403);
+      case "not_found":
+        return json(body("not_found", error.message), 404);
+      case "conflict":
+        return json(body("conflict", error.message), 409);
+      case "rate_limited": {
+        const retry = (error as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60;
+        return json(body("rate_limited", error.message), 429, { "retry-after": String(retry) });
+      }
+      default:
+        return json(body("bad_request", error.message), 400);
+    }
   }
   onError?.(error);
   return json(body("internal", "Interner Fehler. Bitte später erneut versuchen."), 500);

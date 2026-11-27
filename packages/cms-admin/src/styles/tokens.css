@@ -1,0 +1,91 @@
+/*
+ * Design-Tokens des Verwaltungsbereichs. Werte und Herleitung: docs/design-admin.md
+ * Komponenten verwenden ausschliesslich diese Variablen.
+ */
+:root {
+  /* Flächen */
+  --ed-color-chrome: #000000;
+  --ed-color-canvas: #282828;
+  --ed-color-stage: #050505;
+  --ed-color-card: #1d1d1d;
+  --ed-color-active: #1a1a1a;
+  --ed-color-hover: #303030;
+  --ed-color-field: #1f1f1f;
+  --ed-color-button: #3a3a3a;
+
+  /* Linien */
+  --ed-color-line: #2e2e2e;
+  --ed-color-line-field: #747474;
+
+  /* Text */
+  --ed-color-text: #f2f2f2;
+  --ed-color-text-secondary: #b4b4b4;
+  --ed-color-text-muted: #9a9a9a;
+  --ed-color-text-disabled: #5e5e5e;
+
+  /* Zustände */
+  --ed-color-success: #78dc88;
+  --ed-color-info: #64bcf0;
+  --ed-color-danger: #ff7a7a;
+  --ed-color-warning: #f2c75c;
+  --ed-color-focus: #64bcf0;
+
+  /* Primäraktion */
+  --ed-color-primary: #f2f2f2;
+  --ed-color-on-primary: #0a0a0a;
+
+  /* Schrift */
+  --ed-font-family: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ed-font-size-xs: 11px;
+  --ed-font-size-sm: 12px;
+  --ed-font-size-base: 13px;
+  --ed-font-size-md: 14px;
+  --ed-font-size-lg: 16px;
+  --ed-font-size-xl: 20px;
+  --ed-font-weight-regular: 400;
+  --ed-font-weight-medium: 500;
+  --ed-font-weight-semibold: 600;
+  --ed-line-height: 1.45;
+  --ed-letter-spacing-caps: 0.08em;
+
+  /* Abstände (4-px-Raster) */
+  --ed-space-1: 4px;
+  --ed-space-2: 8px;
+  --ed-space-3: 12px;
+  --ed-space-4: 16px;
+  --ed-space-5: 20px;
+  --ed-space-6: 24px;
+  --ed-space-8: 32px;
+  --ed-space-10: 40px;
+
+  /* Formen und Masse */
+  --ed-radius-pill: 999px;
+  --ed-radius-card: 10px;
+  --ed-radius-panel: 12px;
+  --ed-radius-sm: 6px;
+  --ed-border-width: 1px;
+  --ed-focus-width: 2px;
+  --ed-row-height: 30px;
+  --ed-control-height: 30px;
+  --ed-header-height: 40px;
+  --ed-rail-width: 48px;
+  --ed-panel-width: 280px;
+  --ed-icon-size: 16px;
+  --ed-icon-size-sm: 12px;
+  --ed-rail-button-size: 32px;
+  /* Mindestgrösse von Zielen (WCAG 2.5.8) */
+  --ed-target-min: 24px;
+  --ed-avatar-size: 26px;
+  --ed-dot-size: 7px;
+  --ed-auth-width: 380px;
+  --ed-content-max-width: 1200px;
+
+  /* Bewegung */
+  --ed-duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ed-duration: 0ms;
+  }
+}

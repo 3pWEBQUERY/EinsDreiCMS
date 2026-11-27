@@ -35,9 +35,11 @@ export {
   defineGlobal,
   RESERVED_FIELD_NAMES,
   RESERVED_SLUGS,
+  titleFieldOf,
   type AuthConfig,
   type CmsConfig,
   type CmsConfigInput,
+  type CollectionAdmin,
   type CollectionConfig,
   type CollectionLabels,
   type GlobalConfig,
@@ -111,6 +113,9 @@ export {
   StateError,
   UnauthorizedError,
   ValidationError,
+  hasErrorCode,
+  isCmsError,
+  type ErrorCode,
   type FieldIssue,
 } from "./errors.js";
 export { diffSchemas, type MigrationDiff, type RenameHints } from "./migrations/diff.js";

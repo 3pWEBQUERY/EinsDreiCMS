@@ -26,6 +26,15 @@ export interface CollectionConfig<Slug extends string = string, F extends Fields
   readonly drafts?: boolean;
   /** Rechte pro Aktion. Nicht angegebene Aktionen folgen den Standardrechten. */
   readonly access?: CollectionAccess;
+  /** Darstellung im Verwaltungsbereich. */
+  readonly admin?: CollectionAdmin;
+}
+
+export interface CollectionAdmin<K extends string = string> {
+  /** Textfeld, das einen Eintrag benennt (Listen, Verknüpfungen). Standard: erstes Textfeld. */
+  readonly titleField?: K;
+  /** Weitere Spalten der Liste (Felder auf oberster Ebene). Titel, Status und «Geändert» erscheinen immer. */
+  readonly columns?: readonly K[];
 }
 
 export interface GlobalConfig<Slug extends string = string, F extends Fields = Fields> {
@@ -83,7 +92,7 @@ export interface CmsConfig<
 }
 
 export function defineCollection<const Slug extends string, const F extends Fields>(
-  config: Omit<CollectionConfig<Slug, F>, "kind">,
+  config: Omit<CollectionConfig<Slug, F>, "kind" | "admin"> & { readonly admin?: CollectionAdmin<Extract<keyof F, string>> },
 ): CollectionConfig<Slug, F> {
   return { ...config, kind: "collection" };
 }
@@ -188,6 +197,9 @@ function validateConfig(
     if (Object.keys(entity.fields).length === 0) {
       throw new ConfigError(`${what} «${entity.slug}» hat keine Felder.`);
     }
+    if (entity.kind === "collection" && entity.admin) {
+      validateAdmin(entity);
+    }
     validateFields(entity.fields, {
       owner: entity.slug,
       pathPrefix: "",
@@ -196,6 +208,24 @@ function validateConfig(
       localization,
     });
   }
+}
+
+function validateAdmin(collection: CollectionConfig): void {
+  const { titleField, columns } = collection.admin ?? {};
+  if (titleField !== undefined && collection.fields[titleField]?.type !== "text") {
+    throw new ConfigError(`Inhaltstyp «${collection.slug}»: titleField «${titleField}» muss ein Textfeld auf oberster Ebene sein.`);
+  }
+  for (const column of columns ?? []) {
+    const definition = collection.fields[column];
+    if (!definition || definition.type === "group" || definition.type === "list" || definition.type === "richText") {
+      throw new ConfigError(`Inhaltstyp «${collection.slug}»: Spalte «${column}» muss ein einfaches Feld auf oberster Ebene sein.`);
+    }
+  }
+}
+
+/** Feld, das einen Eintrag benennt: Angabe in admin.titleField, sonst das erste Textfeld. */
+export function titleFieldOf(collection: CollectionConfig): string | undefined {
+  return collection.admin?.titleField ?? Object.entries(collection.fields).find(([, definition]) => definition.type === "text")?.[0];
 }
 
 interface FieldContext {
