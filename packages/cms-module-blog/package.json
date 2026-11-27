@@ -1,6 +1,6 @@
 {
   "name": "@3pwebquery/einsdrei-cms-module-blog",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "EinsDrei-CMS Modul Blog: Beiträge, Kategorien, neueste Beiträge",
   "license": "UNLICENSED",
   "repository": {

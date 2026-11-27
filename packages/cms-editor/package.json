@@ -1,6 +1,6 @@
 {
   "name": "@3pwebquery/einsdrei-cms-editor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "EinsDrei-CMS Live-Bearbeitung auf der Seite (Next.js App Router)",
   "license": "UNLICENSED",
   "repository": {
