@@ -1,6 +1,8 @@
 import {
   ADMIN_ROLE,
+  clientFields,
   emptyEntry,
+  localizedText,
   titleFieldOf,
   type AuthUser,
   type CollectionApi,
@@ -45,7 +47,7 @@ async function relationOptions(ctx: AdminContext, user: AuthUser, fields: Fields
     const found = await api.find({ pagination: false, ...(titleField ? { sort: titleField as never } : {}) }).catch(() => undefined);
     result[slug] = (found?.docs ?? []).map((doc) => {
       const title = titleField ? (doc as Record<string, unknown>)[titleField] : undefined;
-      return { id: doc.id, label: typeof title === "string" && title ? title : `Ohne Titel (${doc.id.slice(0, 8)})` };
+      return { id: doc.id, label: typeof title === "string" && title ? title : ctx.i18n.t("relation.untitled", { id: doc.id.slice(0, 8) }) };
     });
   }
   return result;
@@ -112,7 +114,8 @@ export async function CollectionEntryPage({
     notFound();
   }
   const { locale, switcher } = localeSwitch(ctx, query, id ? `${listHref}/${id}` : `${listHref}/neu`);
-  const noun = collection.labels?.singular ?? "Eintrag";
+  const { t, locale: uiLocale } = ctx.i18n;
+  const noun = localizedText(collection.labels?.singular, uiLocale) ?? t("common.entry");
   let initial: EntryState;
   if (id === null) {
     if (!permissions.create) {
@@ -138,11 +141,11 @@ export async function CollectionEntryPage({
   }
   const titleField = titleFieldOf(collection);
   const titleValue = titleField ? initial.data[titleField] : undefined;
-  const title = id === null ? `${noun} anlegen` : typeof titleValue === "string" && titleValue !== "" ? titleValue : noun;
+  const title = id === null ? t("common.create", { noun }) : typeof titleValue === "string" && titleValue !== "" ? titleValue : noun;
 
   return (
     <>
-      <BackLink href={listHref} label={collection.labels?.plural ?? collection.slug} />
+      <BackLink href={listHref} label={localizedText(collection.labels?.plural, uiLocale) ?? collection.slug} />
       <div className="ed-page-head">
         <h1 className="ed-page-title">{title}</h1>
       </div>
@@ -150,7 +153,7 @@ export async function CollectionEntryPage({
         kind="collection"
         slug={collection.slug}
         noun={noun}
-        fields={collection.fields}
+        fields={clientFields(collection.fields, uiLocale)}
         drafts={collection.drafts ?? true}
         initial={initial}
         permissions={permissions}
@@ -185,7 +188,7 @@ export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: Admin
     draftUpdatedAt: doc.draftUpdatedAt ? doc.draftUpdatedAt.toISOString() : null,
     data: JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(global.fields).map((name) => [name, record[name]])))) as Data,
   };
-  const label = global.label ?? global.slug;
+  const label = localizedText(global.label, ctx.i18n.locale) ?? global.slug;
   return (
     <>
       <div className="ed-page-head">
@@ -195,7 +198,7 @@ export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: Admin
         kind="global"
         slug={global.slug}
         noun={label}
-        fields={global.fields}
+        fields={clientFields(global.fields, ctx.i18n.locale)}
         drafts={global.drafts ?? true}
         initial={initial}
         permissions={permissions}

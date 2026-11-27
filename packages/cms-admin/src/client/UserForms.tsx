@@ -3,6 +3,7 @@
 import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
 
 export interface RoleOption {
@@ -11,10 +12,11 @@ export interface RoleOption {
 }
 
 function RoleSelect({ id, roles, value, disabled, error, onChange }: { id: string; roles: RoleOption[]; value: string; disabled?: boolean; error?: string | undefined; onChange: (value: string) => void }) {
+  const t = useAdminT();
   return (
     <div className="ed-field ed-field--narrow">
       <label className="ed-label" htmlFor={id}>
-        Rolle
+        {t("users.role")}
       </label>
       <select
         id={id}
@@ -44,6 +46,7 @@ function RoleSelect({ id, roles, value, disabled, error, onChange }: { id: strin
 
 /** Person einladen: Sie erhält eine E-Mail und legt ihr Passwort selbst fest. */
 export function InviteForm({ apiPath, usersHref, roles }: { apiPath: string; usersHref: string; roles: RoleOption[] }) {
+  const t = useAdminT();
   const [role, setRole] = useState(roles.find((item) => item.key === "editor")?.key ?? roles[0]?.key ?? "");
   const [pending, setPending] = useState(false);
   const [issues, setIssues] = useState<FieldIssue[]>([]);
@@ -58,7 +61,7 @@ export function InviteForm({ apiPath, usersHref, roles }: { apiPath: string; use
     setPending(false);
     if (!result.ok) {
       setIssues(result.issues);
-      setMessage(result.issues.length > 0 ? "Bitte die markierten Felder prüfen." : result.message);
+      setMessage(result.issues.length > 0 ? t("common.checkMarkedFields") : result.message);
       requestAnimationFrame(() => alertRef.current?.focus());
       return;
     }
@@ -72,13 +75,13 @@ export function InviteForm({ apiPath, usersHref, roles }: { apiPath: string; use
           {message}
         </p>
       ) : null}
-      <TextField label="E-Mail" name="email" type="email" autoComplete="off" required error={issueFor(issues, "email")} />
-      <TextField label="Name (optional)" name="name" autoComplete="off" error={issueFor(issues, "name")} />
+      <TextField label={t("common.email")} name="email" type="email" autoComplete="off" required error={issueFor(issues, "email")} />
+      <TextField label={t("common.nameOptional")} name="name" autoComplete="off" error={issueFor(issues, "name")} />
       <RoleSelect id="ed-invite-role" roles={roles} value={role} onChange={setRole} error={issueFor(issues, "role")} />
-      <p className="ed-hint">Die Person erhält eine E-Mail mit einem Link, der 7 Tage gültig ist, und legt ihr Passwort selbst fest.</p>
+      <p className="ed-hint">{t("users.inviteHint")}</p>
       <div>
         <button className="ed-button ed-button--primary" type="submit" disabled={pending}>
-          {pending ? "Wird eingeladen …" : "Einladung senden"}
+          {pending ? t("users.inviting") : t("users.sendInvite")}
         </button>
       </div>
     </form>
@@ -98,6 +101,7 @@ type Dialog = "disable" | "delete" | null;
 
 /** Rolle, Name und Zugang einer Person ändern (nur Administratoren). */
 export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath: string; usersHref: string; user: UserSummary; roles: RoleOption[]; self: boolean }) {
+  const t = useAdminT();
   const [current, setCurrent] = useState(user);
   const [name, setName] = useState(user.name ?? "");
   const [role, setRole] = useState(user.role);
@@ -115,7 +119,7 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
     setDialog(null);
     if (!result.ok) {
       setIssues(result.issues);
-      setMessage({ kind: "error", text: result.issues.length > 0 ? "Bitte die markierten Felder prüfen." : result.message });
+      setMessage({ kind: "error", text: result.issues.length > 0 ? t("common.checkMarkedFields") : result.message });
       requestAnimationFrame(() => alertRef.current?.focus());
       return false;
     }
@@ -139,18 +143,18 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
           {message.text}
         </p>
       ) : null}
-      {self ? <p className="ed-alert ed-alert--info">Das ist dein eigenes Konto. Rolle und Zugang ändert eine andere Person mit der Rolle Administrator.</p> : null}
+      {self ? <p className="ed-alert ed-alert--info">{t("users.self")}</p> : null}
 
       <form
         className="ed-form ed-form--narrow"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void run("save", "PATCH", `${apiPath}/users/${user.id}`, { name, ...(self ? {} : { role }) }, "Gespeichert.");
+          void run("save", "PATCH", `${apiPath}/users/${user.id}`, { name, ...(self ? {} : { role }) }, t("common.saved"));
         }}
       >
         <TextField
-          label="Name (optional)"
+          label={t("common.nameOptional")}
           value={name}
           onChange={(event) => {
             setName(event.target.value);
@@ -158,10 +162,10 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
           error={issueFor(issues, "name")}
         />
         <RoleSelect id="ed-user-role" roles={roles} value={role} disabled={self} onChange={setRole} error={issueFor(issues, "role")} />
-        {self ? <p className="ed-hint">Die eigene Rolle lässt sich nicht selbst ändern.</p> : null}
+        {self ? <p className="ed-hint">{t("users.selfRole")}</p> : null}
         <div>
           <button className="ed-button ed-button--primary" type="submit" disabled={pending !== null}>
-            {pending === "save" ? "Wird gespeichert …" : "Speichern"}
+            {pending === "save" ? t("common.saving") : t("common.save")}
           </button>
         </div>
       </form>
@@ -169,14 +173,14 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
       {self ? null : (
         <section className="ed-section" aria-labelledby="ed-access-title">
           <h2 className="ed-section-heading" id="ed-access-title">
-            Zugang
+            {t("users.access")}
           </h2>
           <p className="ed-hint">
             {current.pending
-              ? "Die Einladung ist noch nicht angenommen."
+              ? t("users.pendingInfo")
               : current.disabled
-                ? "Das Konto ist gesperrt. Die Person kann sich nicht anmelden."
-                : "Das Konto ist aktiv."}
+                ? t("users.lockedInfo")
+                : t("users.activeInfo")}
           </p>
           <div className="ed-button-row">
             {current.pending ? (
@@ -184,26 +188,26 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
                 type="button"
                 className="ed-button"
                 disabled={pending !== null}
-                onClick={() => void run("resend", "POST", `${apiPath}/users/${user.id}/invitation`, undefined, "Einladung erneut gesendet.")}
+                onClick={() => void run("resend", "POST", `${apiPath}/users/${user.id}/invitation`, undefined, t("users.resent"))}
               >
-                {pending === "resend" ? "Wird gesendet …" : "Einladung erneut senden"}
+                {pending === "resend" ? t("common.sending") : t("users.resend")}
               </button>
             ) : current.disabled ? (
               <button
                 type="button"
                 className="ed-button"
                 disabled={pending !== null}
-                onClick={() => void run("enable", "PATCH", `${apiPath}/users/${user.id}`, { disabled: false }, "Konto entsperrt.")}
+                onClick={() => void run("enable", "PATCH", `${apiPath}/users/${user.id}`, { disabled: false }, t("users.unlocked"))}
               >
-                Konto entsperren
+                {t("users.unlock")}
               </button>
             ) : (
               <button type="button" className="ed-button" disabled={pending !== null} onClick={() => { setDialog("disable"); }}>
-                Konto sperren
+                {t("users.lock")}
               </button>
             )}
             <button type="button" className="ed-button ed-button--danger" disabled={pending !== null} onClick={() => { setDialog("delete"); }}>
-              Konto löschen
+              {t("users.delete")}
             </button>
           </div>
         </section>
@@ -211,18 +215,18 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
 
       <ConfirmDialog
         open={dialog === "disable"}
-        title="Konto sperren?"
-        confirmLabel="Konto sperren"
+        title={t("users.lockTitle")}
+        confirmLabel={t("users.lock")}
         pending={pending === "disable"}
         onCancel={() => { setDialog(null); }}
-        onConfirm={() => void run("disable", "PATCH", `${apiPath}/users/${user.id}`, { disabled: true }, "Konto gesperrt. Alle Sitzungen wurden beendet.")}
+        onConfirm={() => void run("disable", "PATCH", `${apiPath}/users/${user.id}`, { disabled: true }, t("users.locked"))}
       >
-        <p>{`${user.name ?? user.email} wird sofort abgemeldet und kann sich nicht mehr anmelden, bis das Konto entsperrt wird.`}</p>
+        <p>{t("users.lockText", { name: user.name ?? user.email })}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "delete"}
-        title="Konto löschen?"
-        confirmLabel="Konto löschen"
+        title={t("users.deleteTitle")}
+        confirmLabel={t("users.delete")}
         danger
         pending={pending === "delete"}
         onCancel={() => { setDialog(null); }}
@@ -234,7 +238,7 @@ export function UserEditor({ apiPath, usersHref, user, roles, self }: { apiPath:
           });
         }}
       >
-        <p>{`Das Konto von ${user.name ?? user.email} wird mit Sitzungen und Zugriffstoken gelöscht. Inhalte bleiben erhalten. Das lässt sich nicht rückgängig machen.`}</p>
+        <p>{t("users.deleteText", { name: user.name ?? user.email })}</p>
       </ConfirmDialog>
     </div>
   );

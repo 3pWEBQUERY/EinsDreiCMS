@@ -1,12 +1,14 @@
 "use client";
 
 import QRCode from "qrcode";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { UiLocale } from "../i18n.js";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { useAdminI18n, useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
 
-const DATE = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeZone: "Europe/Zurich" });
+const DATE: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: "Europe/Zurich" };
 
 interface FeedbackState {
   kind: "error" | "success";
@@ -30,6 +32,7 @@ function Feedback({ state, alertRef }: { state: FeedbackState | null; alertRef: 
 }
 
 function useFeedback() {
+  const t = useAdminT();
   const [state, setState] = useState<FeedbackState | null>(null);
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -43,7 +46,7 @@ function useFeedback() {
     },
     error(text: string, fieldIssues: FieldIssue[] = []) {
       setIssues(fieldIssues);
-      setState({ kind: "error", text: fieldIssues.length > 0 ? "Bitte die markierten Felder prüfen." : text });
+      setState({ kind: "error", text: fieldIssues.length > 0 ? t("common.checkMarkedFields") : text });
       requestAnimationFrame(() => alertRef.current?.focus());
     },
     reset() {
@@ -64,11 +67,12 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export function ProfileForm({ apiPath, name: initialName, email }: { apiPath: string; name: string | null; email: string }) {
+  const t = useAdminT();
   const [name, setName] = useState(initialName ?? "");
   const [pending, setPending] = useState(false);
   const feedback = useFeedback();
   return (
-    <Section id="ed-profile" title="Profil">
+    <Section id="ed-profile" title={t("panel.profile")}>
       <form
         className="ed-form ed-form--narrow"
         noValidate
@@ -78,7 +82,7 @@ export function ProfileForm({ apiPath, name: initialName, email }: { apiPath: st
           void apiRequest(`${apiPath}/auth/me`, "PATCH", { name }).then((result) => {
             setPending(false);
             if (result.ok) {
-              feedback.success("Name gespeichert.");
+              feedback.success(t("account.nameSaved"));
             } else {
               feedback.error(result.message, result.issues);
             }
@@ -86,9 +90,9 @@ export function ProfileForm({ apiPath, name: initialName, email }: { apiPath: st
         }}
       >
         <Feedback state={feedback.state} alertRef={feedback.alertRef} />
-        <TextField label="E-Mail" value={email} readOnly hint="Die E-Mail-Adresse ändert eine Person mit der Rolle Administrator." />
+        <TextField label={t("common.email")} value={email} readOnly hint={t("account.emailHint")} />
         <TextField
-          label="Name (optional)"
+          label={t("common.nameOptional")}
           autoComplete="name"
           value={name}
           onChange={(event) => {
@@ -98,7 +102,7 @@ export function ProfileForm({ apiPath, name: initialName, email }: { apiPath: st
         />
         <div>
           <button className="ed-button" type="submit" disabled={pending}>
-            {pending ? "Wird gespeichert …" : "Name speichern"}
+            {pending ? t("common.saving") : t("account.saveName")}
           </button>
         </div>
       </form>
@@ -106,12 +110,108 @@ export function ProfileForm({ apiPath, name: initialName, email }: { apiPath: st
   );
 }
 
+type LanguageChoice = UiLocale | "browser";
+
+/** Sprache der Verwaltung: Deutsch, Englisch oder wie im Browser (`null`). Nach dem Speichern lädt die Seite neu. */
+export function LanguageForm({ apiPath, current }: { apiPath: string; current: UiLocale | null }) {
+  const t = useAdminT();
+  const hintId = useId();
+  const initial: LanguageChoice = current ?? "browser";
+  const [choice, setChoice] = useState<LanguageChoice>(initial);
+  const [saved, setSaved] = useState<LanguageChoice>(initial);
+  const [pending, setPending] = useState(false);
+  const [reload, setReload] = useState(false);
+  const feedback = useFeedback();
+  const dirty = choice !== saved;
+
+  // Neu laden, damit die ganze Verwaltung in der gewählten Sprache erscheint – erst nach dem Speichern
+  // des Zustands, damit die Nachfrage zu ungespeicherten Änderungen nicht mehr greift.
+  useEffect(() => {
+    if (reload) {
+      window.location.reload();
+    }
+  }, [reload]);
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [dirty]);
+
+  // Sprachnamen stehen in ihrer eigenen Sprache (mit `lang`, damit Screenreader sie richtig aussprechen).
+  const options: { value: LanguageChoice; label: string; lang?: string }[] = [
+    { value: "de", label: t("language.de"), lang: "de" },
+    { value: "en", label: t("language.en"), lang: "en" },
+    { value: "browser", label: t("language.browser") },
+  ];
+
+  return (
+    <Section id="ed-language" title={t("language.title")}>
+      <form
+        className="ed-form ed-form--narrow"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          setPending(true);
+          void apiRequest(`${apiPath}/auth/me`, "PATCH", { uiLocale: choice === "browser" ? null : choice }).then((result) => {
+            if (!result.ok) {
+              setPending(false);
+              feedback.error(result.message, result.issues);
+              return;
+            }
+            setSaved(choice);
+            feedback.success(t("language.saved"));
+            setReload(true);
+          });
+        }}
+      >
+        <Feedback state={feedback.state} alertRef={feedback.alertRef} />
+        <fieldset className="ed-fieldset ed-choices" aria-labelledby="ed-language">
+          {options.map((option) => (
+            <label key={option.value} className="ed-checkbox">
+              <input
+                type="radio"
+                name="uiLocale"
+                value={option.value}
+                checked={choice === option.value}
+                aria-describedby={option.value === "browser" ? hintId : undefined}
+                onChange={() => {
+                  setChoice(option.value);
+                }}
+              />
+              <span lang={option.lang}>{option.label}</span>
+            </label>
+          ))}
+          <p className="ed-hint" id={hintId}>
+            {t("language.browserHint")}
+          </p>
+          {issueFor(feedback.issues, "uiLocale") ? <p className="ed-error">{issueFor(feedback.issues, "uiLocale")}</p> : null}
+        </fieldset>
+        <div className="ed-button-row">
+          <button className="ed-button" type="submit" disabled={pending}>
+            {pending ? t("common.saving") : t("language.save")}
+          </button>
+          {dirty ? <span className="ed-dirty">{t("language.unsaved")}</span> : null}
+        </div>
+      </form>
+    </Section>
+  );
+}
+
 export function PasswordForm({ apiPath, minLength }: { apiPath: string; minLength: number }) {
+  const t = useAdminT();
   const [pending, setPending] = useState(false);
   const feedback = useFeedback();
   const formRef = useRef<HTMLFormElement>(null);
   return (
-    <Section id="ed-password" title="Passwort ändern">
+    <Section id="ed-password" title={t("account.passwordTitle")}>
       <form
         ref={formRef}
         className="ed-form ed-form--narrow"
@@ -127,7 +227,7 @@ export function PasswordForm({ apiPath, minLength }: { apiPath: string; minLengt
             setPending(false);
             if (result.ok) {
               formRef.current?.reset();
-              feedback.success("Passwort geändert. Andere Geräte wurden abgemeldet.");
+              feedback.success(t("account.passwordChanged"));
             } else {
               feedback.error(result.message, result.issues);
             }
@@ -135,19 +235,19 @@ export function PasswordForm({ apiPath, minLength }: { apiPath: string; minLengt
         }}
       >
         <Feedback state={feedback.state} alertRef={feedback.alertRef} />
-        <TextField label="Aktuelles Passwort" name="currentPassword" type="password" autoComplete="current-password" revealable error={issueFor(feedback.issues, "currentPassword")} />
+        <TextField label={t("account.currentPassword")} name="currentPassword" type="password" autoComplete="current-password" revealable error={issueFor(feedback.issues, "currentPassword")} />
         <TextField
-          label="Neues Passwort"
+          label={t("common.newPassword")}
           name="newPassword"
           type="password"
           autoComplete="new-password"
           revealable
-          hint={`Mindestens ${String(minLength)} Zeichen.`}
+          hint={t("common.minChars", { n: minLength })}
           error={issueFor(feedback.issues, "newPassword")}
         />
         <div>
           <button className="ed-button" type="submit" disabled={pending}>
-            {pending ? "Wird geändert …" : "Passwort ändern"}
+            {pending ? t("account.changing") : t("account.changePassword")}
           </button>
         </div>
       </form>
@@ -156,11 +256,12 @@ export function PasswordForm({ apiPath, minLength }: { apiPath: string; minLengt
 }
 
 function RecoveryCodes({ codes }: { codes: string[] }) {
-  const text = `Wiederherstellungscodes\n\n${codes.join("\n")}\n\nJeder Code gilt einmal.\n`;
+  const t = useAdminT();
+  const text = `${t("recovery.fileTitle")}\n\n${codes.join("\n")}\n\n${t("recovery.fileNote")}\n`;
   return (
     <div className="ed-codes">
       <p className="ed-alert ed-alert--info">
-        Bewahre diese Codes sicher auf, z. B. im Passwort-Manager. Ohne Telefon meldest du dich mit einem davon an. Sie werden nur jetzt angezeigt.
+        {t("recovery.keepSafe")}
       </p>
       <ol className="ed-codes__list">
         {codes.map((code) => (
@@ -170,8 +271,8 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
         ))}
       </ol>
       <div className="ed-button-row">
-        <a className="ed-button" href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} download="wiederherstellungscodes.txt">
-          Als Datei speichern
+        <a className="ed-button" href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} download={t("recovery.fileName")}>
+          {t("recovery.saveFile")}
         </a>
         <button
           type="button"
@@ -180,7 +281,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
             void navigator.clipboard.writeText(codes.join("\n"));
           }}
         >
-          Kopieren
+          {t("common.copy")}
         </button>
       </div>
     </div>
@@ -190,6 +291,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
 type TwoFactorStep = { kind: "idle" } | { kind: "setup"; secret: string; uri: string; qr: string } | { kind: "codes"; codes: string[] };
 
 export function TwoFactorPanel({ apiPath, enabled: initiallyEnabled, remaining }: { apiPath: string; enabled: boolean; remaining: number }) {
+  const t = useAdminT();
   const [enabled, setEnabled] = useState(initiallyEnabled);
   const [step, setStep] = useState<TwoFactorStep>({ kind: "idle" });
   const [pending, setPending] = useState(false);
@@ -217,28 +319,28 @@ export function TwoFactorPanel({ apiPath, enabled: initiallyEnabled, remaining }
   }
 
   return (
-    <Section id="ed-2fa" title="Zwei-Faktor-Anmeldung">
+    <Section id="ed-2fa" title={t("twoFactor.title")}>
       <Feedback state={feedback.state} alertRef={feedback.alertRef} />
       {step.kind === "codes" ? <RecoveryCodes codes={step.codes} /> : null}
       {enabled && step.kind !== "codes" ? (
         <>
-          <p className="ed-hint">{`Eingeschaltet. Bei der Anmeldung wird ein Code aus deiner Authenticator-App verlangt. Noch ${String(remaining)} Wiederherstellungscodes übrig.`}</p>
+          <p className="ed-hint">{t("twoFactor.enabledInfo", { n: remaining })}</p>
           <div className="ed-button-row">
             <button type="button" className="ed-button" onClick={() => { setPassword(""); setDialog("regenerate"); }}>
-              Neue Wiederherstellungscodes
+              {t("twoFactor.newCodes")}
             </button>
             <button type="button" className="ed-button ed-button--danger" onClick={() => { setPassword(""); setDialog("disable"); }}>
-              Ausschalten
+              {t("twoFactor.disable")}
             </button>
           </div>
         </>
       ) : null}
       {!enabled && step.kind === "idle" ? (
         <>
-          <p className="ed-hint">Mit einer Authenticator-App (z. B. 1Password, Google Authenticator, Microsoft Authenticator) schützt ein zweiter Code dein Konto, auch wenn jemand dein Passwort kennt.</p>
+          <p className="ed-hint">{t("twoFactor.intro")}</p>
           <div>
             <button type="button" className="ed-button ed-button--primary" disabled={pending} onClick={() => void startSetup()}>
-              {pending ? "Wird vorbereitet …" : "Einrichten"}
+              {pending ? t("twoFactor.preparing") : t("twoFactor.setup")}
             </button>
           </div>
         </>
@@ -254,31 +356,31 @@ export function TwoFactorPanel({ apiPath, enabled: initiallyEnabled, remaining }
             void apiRequest<{ recoveryCodes: string[] }>(`${apiPath}/auth/2fa/enable`, "POST", { code }).then((result) => {
               setPending(false);
               if (!result.ok) {
-                feedback.error(result.message === "Ungültige Eingabe" ? "Der Code ist ungültig. Bitte den aktuellen Code aus der App eingeben." : result.message, result.issues);
+                feedback.error(result.code === "validation" ? t("twoFactor.invalidCode") : result.message, result.issues);
                 return;
               }
               setEnabled(true);
               setStep({ kind: "codes", codes: result.data.recoveryCodes });
-              feedback.success("Zwei-Faktor-Anmeldung ist eingeschaltet.");
+              feedback.success(t("twoFactor.enabled"));
             });
           }}
         >
           <ol className="ed-steps">
-            <li>Scanne den QR-Code mit deiner Authenticator-App.</li>
-            <li>Gib den sechsstelligen Code ein, den die App anzeigt.</li>
+            <li>{t("twoFactor.step1")}</li>
+            <li>{t("twoFactor.step2")}</li>
           </ol>
-          <div className="ed-qr" role="img" aria-label="QR-Code für die Authenticator-App" dangerouslySetInnerHTML={{ __html: step.qr }} />
+          <div className="ed-qr" role="img" aria-label={t("twoFactor.qr")} dangerouslySetInnerHTML={{ __html: step.qr }} />
           <p className="ed-hint">
-            {"Ohne Kamera: Schlüssel von Hand eingeben: "}
+            {t("twoFactor.manual")}
             <code className="ed-secret">{step.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
           </p>
-          <TextField ref={codeRef} label="Code aus der App" name="code" inputMode="numeric" autoComplete="one-time-code" error={issueFor(feedback.issues, "code")} />
+          <TextField ref={codeRef} label={t("twoFactor.code")} name="code" inputMode="numeric" autoComplete="one-time-code" error={issueFor(feedback.issues, "code")} />
           <div className="ed-button-row">
             <button className="ed-button ed-button--primary" type="submit" disabled={pending}>
-              {pending ? "Wird geprüft …" : "Bestätigen und einschalten"}
+              {pending ? t("common.checking") : t("twoFactor.confirmEnable")}
             </button>
             <button type="button" className="ed-button ed-button--ghost" onClick={() => { setStep({ kind: "idle" }); }}>
-              Abbrechen
+              {t("common.cancel")}
             </button>
           </div>
         </form>
@@ -286,8 +388,8 @@ export function TwoFactorPanel({ apiPath, enabled: initiallyEnabled, remaining }
 
       <ConfirmDialog
         open={dialog !== null}
-        title={dialog === "disable" ? "Zwei-Faktor-Anmeldung ausschalten?" : "Neue Wiederherstellungscodes erzeugen?"}
-        confirmLabel={dialog === "disable" ? "Ausschalten" : "Neue Codes erzeugen"}
+        title={dialog === "disable" ? t("twoFactor.disableTitle") : t("twoFactor.regenerateTitle")}
+        confirmLabel={dialog === "disable" ? t("twoFactor.disable") : t("twoFactor.regenerateConfirm")}
         danger={dialog === "disable"}
         pending={pending}
         onCancel={() => { setDialog(null); }}
@@ -304,17 +406,17 @@ export function TwoFactorPanel({ apiPath, enabled: initiallyEnabled, remaining }
             if (dialog === "disable") {
               setEnabled(false);
               setStep({ kind: "idle" });
-              feedback.success("Zwei-Faktor-Anmeldung ist ausgeschaltet.");
+              feedback.success(t("twoFactor.disabled"));
             } else if (result.data.recoveryCodes) {
               setStep({ kind: "codes", codes: result.data.recoveryCodes });
-              feedback.success("Neue Codes erzeugt. Die alten gelten nicht mehr.");
+              feedback.success(t("twoFactor.regenerated"));
             }
           });
         }}
       >
-        <p>{dialog === "disable" ? "Danach genügt wieder das Passwort zur Anmeldung." : "Die bisherigen Codes werden ungültig."}</p>
+        <p>{dialog === "disable" ? t("twoFactor.disableText") : t("twoFactor.regenerateText")}</p>
         <TextField
-          label="Passwort zur Bestätigung"
+          label={t("twoFactor.confirmPassword")}
           type="password"
           autoComplete="current-password"
           value={password}
@@ -340,6 +442,7 @@ export interface TokenRow {
 }
 
 export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: string; tokens: TokenRow[] }) {
+  const { t, formatDate } = useAdminI18n();
   const [tokens, setTokens] = useState(initialTokens);
   const [created, setCreated] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -349,30 +452,30 @@ export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: st
   const active = tokens.filter((token) => !token.revokedAt && !token.expired);
 
   return (
-    <Section id="ed-tokens" title="Zugriffstoken für Apps">
-      <p className="ed-hint">Für Apps und Skripte, die über die Schnittstelle (/api/v1) in deinem Namen arbeiten. Ein Token hat deine Rechte.</p>
+    <Section id="ed-tokens" title={t("tokens.title")}>
+      <p className="ed-hint">{t("tokens.hint")}</p>
       <Feedback state={feedback.state} alertRef={feedback.alertRef} />
       {created ? (
         <div className="ed-codes">
-          <p className="ed-alert ed-alert--info">Kopiere das Token jetzt. Es wird nur dieses eine Mal angezeigt.</p>
+          <p className="ed-alert ed-alert--info">{t("tokens.copyNow")}</p>
           <code className="ed-secret ed-secret--block">{created}</code>
           <div className="ed-button-row">
             <button type="button" className="ed-button" onClick={() => void navigator.clipboard.writeText(created)}>
-              Kopieren
+              {t("common.copy")}
             </button>
           </div>
         </div>
       ) : null}
       {active.length > 0 ? (
         <table className="ed-table">
-          <caption className="ed-sr-only">Aktive Zugriffstoken</caption>
+          <caption className="ed-sr-only">{t("tokens.caption")}</caption>
           <thead>
             <tr>
-              <th scope="col">Name</th>
-              <th scope="col" className="ed-col-secondary">Beginnt mit</th>
-              <th scope="col" className="ed-cell-number">Gültig bis</th>
+              <th scope="col">{t("common.name")}</th>
+              <th scope="col" className="ed-col-secondary">{t("tokens.prefix")}</th>
+              <th scope="col" className="ed-cell-number">{t("tokens.validUntil")}</th>
               <th scope="col">
-                <span className="ed-sr-only">Aktion</span>
+                <span className="ed-sr-only">{t("tokens.action")}</span>
               </th>
             </tr>
           </thead>
@@ -383,10 +486,10 @@ export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: st
                 <td className="ed-col-secondary">
                   <code>{token.prefix}…</code>
                 </td>
-                <td className="ed-cell-number">{DATE.format(new Date(token.expiresAt))}</td>
+                <td className="ed-cell-number">{formatDate(token.expiresAt, DATE)}</td>
                 <td className="ed-cell-number">
                   <button type="button" className="ed-button ed-button--ghost" onClick={() => { setRevoke(token); }}>
-                    {`Widerrufen`}
+                    {t("tokens.revoke")}
                     <span className="ed-sr-only">{`: ${token.name}`}</span>
                   </button>
                 </td>
@@ -395,7 +498,7 @@ export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: st
           </tbody>
         </table>
       ) : (
-        <p className="ed-hint">Keine aktiven Token.</p>
+        <p className="ed-hint">{t("tokens.none")}</p>
       )}
       <form
         ref={formRef}
@@ -417,31 +520,31 @@ export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: st
             formRef.current?.reset();
             setTokens([{ ...result.data.record, expired: false }, ...tokens]);
             setCreated(result.data.token);
-            feedback.success(`Token «${result.data.record.name}» erstellt.`);
+            feedback.success(t("tokens.created", { name: result.data.record.name }));
           });
         }}
       >
-        <TextField label="Name des Tokens" name="name" hint="z. B. «iOS-App»" error={issueFor(feedback.issues, "name")} />
+        <TextField label={t("tokens.name")} name="name" hint={t("tokens.nameHint")} error={issueFor(feedback.issues, "name")} />
         <div className="ed-field ed-field--narrow">
           <label className="ed-label" htmlFor="ed-token-days">
-            Gültig für
+            {t("tokens.validFor")}
           </label>
           <select id="ed-token-days" name="expiresInDays" className="ed-input ed-select" defaultValue="90">
-            <option value="30">30 Tage</option>
-            <option value="90">90 Tage</option>
-            <option value="365">1 Jahr</option>
+            <option value="30">{t("tokens.days", { n: 30 })}</option>
+            <option value="90">{t("tokens.days", { n: 90 })}</option>
+            <option value="365">{t("tokens.year")}</option>
           </select>
         </div>
         <div>
           <button className="ed-button" type="submit" disabled={pending}>
-            {pending ? "Wird erstellt …" : "Token erstellen"}
+            {pending ? t("tokens.creating") : t("tokens.create")}
           </button>
         </div>
       </form>
       <ConfirmDialog
         open={revoke !== null}
-        title="Token widerrufen?"
-        confirmLabel="Widerrufen"
+        title={t("tokens.revokeTitle")}
+        confirmLabel={t("tokens.revoke")}
         danger
         pending={pending}
         onCancel={() => { setRevoke(null); }}
@@ -459,11 +562,11 @@ export function ApiTokensPanel({ apiPath, tokens: initialTokens }: { apiPath: st
               return;
             }
             setTokens(tokens.map((token) => (token.id === target.id ? { ...token, revokedAt: new Date().toISOString() } : token)));
-            feedback.success(`Token «${target.name}» widerrufen. Apps damit haben keinen Zugriff mehr.`);
+            feedback.success(t("tokens.revoked", { name: target.name }));
           });
         }}
       >
-        <p>{`Apps, die «${revoke?.name ?? ""}» verwenden, verlieren sofort den Zugriff.`}</p>
+        <p>{t("tokens.revokeText", { name: revoke?.name ?? "" })}</p>
       </ConfirmDialog>
     </Section>
   );

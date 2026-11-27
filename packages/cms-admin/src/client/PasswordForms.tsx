@@ -2,10 +2,12 @@
 
 import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
+import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
 
 /** «Passwort vergessen»: antwortet immer gleich, damit niemand erfährt, welche Adressen ein Konto haben. */
 export function ForgotPasswordForm({ apiPath, loginHref }: { apiPath: string; loginHref: string }) {
+  const t = useAdminT();
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
@@ -28,9 +30,9 @@ export function ForgotPasswordForm({ apiPath, loginHref }: { apiPath: string; lo
   if (sent) {
     return (
       <div className="ed-form" role="status">
-        <p className="ed-alert ed-alert--success">Wenn es zu dieser Adresse ein Konto gibt, ist eine E-Mail mit einem Link unterwegs. Der Link ist 1 Stunde gültig.</p>
+        <p className="ed-alert ed-alert--success">{t("forgot.sent")}</p>
         <a className="ed-button ed-button--block" href={loginHref}>
-          Zur Anmeldung
+          {t("forgot.toLogin")}
         </a>
       </div>
     );
@@ -42,18 +44,19 @@ export function ForgotPasswordForm({ apiPath, loginHref }: { apiPath: string; lo
           {message}
         </p>
       ) : null}
-      <TextField label="E-Mail" name="email" type="email" autoComplete="username" required autoFocus />
+      <TextField label={t("common.email")} name="email" type="email" autoComplete="username" required autoFocus />
       <button className="ed-button ed-button--primary ed-button--block" type="submit" disabled={pending}>
-        {pending ? "Wird gesendet …" : "Link senden"}
+        {pending ? t("common.sending") : t("forgot.submit")}
       </button>
       <a className="ed-link" href={loginHref}>
-        Zurück zur Anmeldung
+        {t("forgot.back")}
       </a>
     </form>
   );
 }
 
 export function ResetPasswordForm({ apiPath, loginHref, token, minLength }: { apiPath: string; loginHref: string; token: string; minLength: number }) {
+  const t = useAdminT();
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
   const [issues, setIssues] = useState<FieldIssue[]>([]);
@@ -68,7 +71,7 @@ export function ResetPasswordForm({ apiPath, loginHref, token, minLength }: { ap
     setPending(false);
     if (!result.ok) {
       setIssues(result.issues);
-      setMessage(issueFor(result.issues, "token") ?? (result.issues.length > 0 ? "Bitte das Passwort prüfen." : result.message));
+      setMessage(issueFor(result.issues, "token") ?? (result.issues.length > 0 ? t("reset.checkPassword") : result.message));
       requestAnimationFrame(() => alertRef.current?.focus());
       return;
     }
@@ -78,9 +81,9 @@ export function ResetPasswordForm({ apiPath, loginHref, token, minLength }: { ap
   if (done) {
     return (
       <div className="ed-form" role="status">
-        <p className="ed-alert ed-alert--success">Das Passwort ist geändert. Alle Geräte wurden abgemeldet.</p>
+        <p className="ed-alert ed-alert--success">{t("reset.done")}</p>
         <a className="ed-button ed-button--primary ed-button--block" href={loginHref}>
-          Jetzt anmelden
+          {t("reset.signIn")}
         </a>
       </div>
     );
@@ -93,18 +96,18 @@ export function ResetPasswordForm({ apiPath, loginHref, token, minLength }: { ap
         </p>
       ) : null}
       <TextField
-        label="Neues Passwort"
+        label={t("common.newPassword")}
         name="password"
         type="password"
         autoComplete="new-password"
         required
         revealable
         autoFocus
-        hint={`Mindestens ${String(minLength)} Zeichen.`}
+        hint={t("common.minChars", { n: minLength })}
         error={issueFor(issues, "password")}
       />
       <button className="ed-button ed-button--primary ed-button--block" type="submit" disabled={pending}>
-        {pending ? "Wird gespeichert …" : "Passwort speichern"}
+        {pending ? t("common.saving") : t("reset.submit")}
       </button>
     </form>
   );

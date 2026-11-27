@@ -3,7 +3,9 @@
 import type { BlockConfig, Field, Fields, RichTextDocument } from "@einsdrei/cms";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import type { AdminI18n } from "../i18n.js";
 import type { FieldIssue } from "./api.js";
+import { useAdminI18n, useAdminT } from "./i18n.js";
 import { ImageInput } from "./ImageInput.js";
 import { RichTextEditor } from "./RichTextEditor.js";
 
@@ -35,8 +37,8 @@ function issueAt(issues: readonly FieldIssue[], path: string): string | undefine
   return issues.find((issue) => issue.path === path)?.message;
 }
 
-function labelOf(name: string, field: Field): string {
-  return field.label ?? name;
+function labelOf(name: string, field: Field, label: AdminI18n["label"]): string {
+  return label(field.label) ?? name;
 }
 
 /** Leerer Wert eines Felds (wie im Kern), für neue Listeneinträge. */
@@ -69,8 +71,8 @@ export function emptyFields(fields: Fields): Data {
   return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, emptyValue(field)]));
 }
 
-function optionList(field: Extract<Field, { type: "select" }>): RelationOption[] {
-  return field.options.map((option) => (typeof option === "string" ? { id: option, label: option } : { id: option.value, label: option.label }));
+function optionList(field: Extract<Field, { type: "select" }>, label: AdminI18n["label"]): RelationOption[] {
+  return field.options.map((option) => (typeof option === "string" ? { id: option, label: option } : { id: option.value, label: label(option.label) }));
 }
 
 /** Zeitpunkt für <input type="datetime-local"> in der Zeitzone des Browsers. */
@@ -106,7 +108,8 @@ interface LabelProps {
 }
 
 function FieldLabel({ id, label, field, ctx, as = "label", labelId }: LabelProps) {
-  const suffix = field.required ? (ctx.drafts ? " (Pflicht zum Veröffentlichen)" : "") : " (optional)";
+  const t = useAdminT();
+  const suffix = field.required ? (ctx.drafts ? t("field.requiredToPublish") : "") : t("field.optional");
   const content = (
     <>
       {label}
@@ -148,10 +151,12 @@ interface Props {
 }
 
 export function FieldEditor({ name, field, path, value, onChange, ctx }: Props) {
+  const i18n = useAdminI18n();
+  const { t } = i18n;
   const id = fieldId(path);
   const errorId = `${id}-error`;
   const error = issueAt(ctx.issues, path);
-  const label = labelOf(name, field);
+  const label = labelOf(name, field, i18n.label);
   const common = {
     id,
     disabled: ctx.readOnly,
@@ -223,13 +228,13 @@ export function FieldEditor({ name, field, path, value, onChange, ctx }: Props) 
 
     case "select":
     case "relationship": {
-      const options = field.type === "select" ? optionList(field) : (ctx.relationOptions[field.to] ?? []);
+      const options = field.type === "select" ? optionList(field, i18n.label) : (ctx.relationOptions[field.to] ?? []);
       if (field.hasMany) {
         const selected = Array.isArray(value) ? (value as string[]) : [];
         return (
           <fieldset className="ed-fieldset ed-choices" id={id} aria-describedby={error ? errorId : undefined}>
             <FieldLabel id={id} label={label} field={field} ctx={ctx} as="legend" />
-            {options.length === 0 ? <p className="ed-hint">Es gibt noch keine Einträge zur Auswahl.</p> : null}
+            {options.length === 0 ? <p className="ed-hint">{t("field.noOptions")}</p> : null}
             {options.map((option) => (
               <label key={option.id} className="ed-checkbox">
                 <input
@@ -258,7 +263,7 @@ export function FieldEditor({ name, field, path, value, onChange, ctx }: Props) 
               onChange(event.target.value === "" ? null : event.target.value);
             }}
           >
-            <option value="">Keine Auswahl</option>
+            <option value="">{t("field.noSelection")}</option>
             {options.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
@@ -330,8 +335,8 @@ export function FieldEditor({ name, field, path, value, onChange, ctx }: Props) 
   }
 }
 
-export function blockLabel(block: BlockConfig): string {
-  return block.label ?? block.slug;
+export function blockLabel(block: BlockConfig, label: AdminI18n["label"]): string {
+  return label(block.label) ?? block.slug;
 }
 
 /** Blockbereich: Blöcke hinzufügen, ordnen, entfernen und bearbeiten. */
@@ -356,6 +361,8 @@ function BlocksEditor({
   error: string | undefined;
   errorId: string;
 }) {
+  const i18n = useAdminI18n();
+  const { t } = i18n;
   const items = Array.isArray(value) ? (value as Data[]) : [];
   const [choice, setChoice] = useState(field.blocks[0]?.slug ?? "");
   const addRef = useRef<HTMLButtonElement>(null);
@@ -381,25 +388,25 @@ function BlocksEditor({
   return (
     <fieldset className="ed-fieldset ed-list ed-blocks" id={id} aria-describedby={error ? errorId : undefined}>
       <FieldLabel id={id} label={label} field={field} ctx={ctx} as="legend" />
-      {items.length === 0 ? <p className="ed-hint">Noch keine Blöcke.</p> : null}
+      {items.length === 0 ? <p className="ed-hint">{t("field.noBlocks")}</p> : null}
       <ol className="ed-list__items" ref={listRef}>
         {items.map((item, index) => {
           const block = bySlug.get(String(item.type));
-          const itemLabel = `Block ${String(index + 1)}: ${block ? blockLabel(block) : String(item.type)}`;
+          const itemLabel = t("field.blockItemLabel", { n: index + 1, label: block ? blockLabel(block, i18n.label) : String(item.type) });
           return (
             <li key={typeof item.id === "string" ? item.id : index} className="ed-list__item ed-block">
               <div className="ed-list__head">
                 <span className="ed-list__title">{itemLabel}</span>
                 {ctx.readOnly ? null : (
                   <span className="ed-list__actions">
-                    <IconButton label={`${itemLabel} nach oben`} disabled={index === 0} onClick={() => { move(index, index - 1); }}>
+                    <IconButton label={t("field.moveUp", { item: itemLabel })} disabled={index === 0} onClick={() => { move(index, index - 1); }}>
                       <ArrowUp className="ed-icon" aria-hidden />
                     </IconButton>
-                    <IconButton label={`${itemLabel} nach unten`} disabled={index === items.length - 1} onClick={() => { move(index, index + 1); }}>
+                    <IconButton label={t("field.moveDown", { item: itemLabel })} disabled={index === items.length - 1} onClick={() => { move(index, index + 1); }}>
                       <ArrowDown className="ed-icon" aria-hidden />
                     </IconButton>
                     <IconButton
-                      label={`${itemLabel} entfernen`}
+                      label={t("field.remove", { item: itemLabel })}
                       onClick={() => {
                         onChange(items.filter((_, position) => position !== index));
                         requestAnimationFrame(() => addRef.current?.focus());
@@ -421,7 +428,7 @@ function BlocksEditor({
                   }}
                 />
               ) : (
-                <p className="ed-alert">Dieser Blocktyp ist nicht mehr definiert. Entferne den Block oder ergänze die Definition.</p>
+                <p className="ed-alert">{t("field.unknownBlock")}</p>
               )}
             </li>
           );
@@ -432,12 +439,12 @@ function BlocksEditor({
           {field.blocks.length > 1 ? (
             <div className="ed-field ed-field--narrow">
               <label className="ed-label" htmlFor={`${id}-type`}>
-                Blocktyp
+                {t("field.blockType")}
               </label>
               <select id={`${id}-type`} className="ed-input ed-select" value={choice} onChange={(event) => { setChoice(event.target.value); }}>
                 {field.blocks.map((block) => (
                   <option key={block.slug} value={block.slug}>
-                    {blockLabel(block)}
+                    {blockLabel(block, i18n.label)}
                   </option>
                 ))}
               </select>
@@ -458,9 +465,9 @@ function BlocksEditor({
             }}
           >
             <Plus className="ed-icon" aria-hidden />
-            {field.blocks.length === 1 && field.blocks[0] ? `${blockLabel(field.blocks[0])} hinzufügen` : "Block hinzufügen"}
+            {field.blocks.length === 1 && field.blocks[0] ? t("field.addNamedBlock", { label: blockLabel(field.blocks[0], i18n.label) }) : t("field.addBlock")}
           </button>
-          {full ? <p className="ed-hint">{`Höchstens ${String(field.maxBlocks)} Blöcke.`}</p> : null}
+          {full ? <p className="ed-hint">{t("field.maxBlocks", { n: field.maxBlocks ?? 0 })}</p> : null}
         </div>
       )}
       <Message id={errorId} text={error} />
@@ -530,6 +537,7 @@ function ListEditor({
   error: string | undefined;
   errorId: string;
 }) {
+  const t = useAdminT();
   const items = Array.isArray(value) ? (value as Data[]) : [];
   const addRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -554,7 +562,7 @@ function ListEditor({
   return (
     <fieldset className="ed-fieldset ed-list" id={id} aria-describedby={error ? errorId : undefined}>
       <FieldLabel id={id} label={label} field={field} ctx={ctx} as="legend" />
-      {items.length === 0 ? <p className="ed-hint">Noch keine Einträge.</p> : null}
+      {items.length === 0 ? <p className="ed-hint">{t("field.noItems")}</p> : null}
       <ol className="ed-list__items" ref={listRef}>
         {items.map((item, index) => {
           const itemLabel = `${label} ${String(index + 1)}`;
@@ -564,14 +572,14 @@ function ListEditor({
                 <span className="ed-list__title">{itemLabel}</span>
                 {ctx.readOnly ? null : (
                   <span className="ed-list__actions">
-                    <IconButton label={`${itemLabel} nach oben`} disabled={index === 0} onClick={() => { move(index, index - 1); }}>
+                    <IconButton label={t("field.moveUp", { item: itemLabel })} disabled={index === 0} onClick={() => { move(index, index - 1); }}>
                       <ArrowUp className="ed-icon" aria-hidden />
                     </IconButton>
-                    <IconButton label={`${itemLabel} nach unten`} disabled={index === items.length - 1} onClick={() => { move(index, index + 1); }}>
+                    <IconButton label={t("field.moveDown", { item: itemLabel })} disabled={index === items.length - 1} onClick={() => { move(index, index + 1); }}>
                       <ArrowDown className="ed-icon" aria-hidden />
                     </IconButton>
                     <IconButton
-                      label={`${itemLabel} entfernen`}
+                      label={t("field.remove", { item: itemLabel })}
                       onClick={() => {
                         onChange(items.filter((_, position) => position !== index));
                         requestAnimationFrame(() => addRef.current?.focus());
@@ -611,9 +619,9 @@ function ListEditor({
             aria-disabled={full ? true : undefined}
           >
             <Plus className="ed-icon" aria-hidden />
-            {`${label}: Eintrag hinzufügen`}
+            {t("field.addItem", { label })}
           </button>
-          {full ? <p className="ed-hint">{`Höchstens ${String(field.maxRows)} Einträge.`}</p> : null}
+          {full ? <p className="ed-hint">{t("field.maxItems", { n: field.maxRows ?? 0 })}</p> : null}
         </div>
       )}
       <Message id={errorId} text={error} />

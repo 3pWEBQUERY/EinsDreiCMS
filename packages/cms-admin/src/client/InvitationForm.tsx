@@ -2,6 +2,7 @@
 
 import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
+import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 
 /** Einladung annehmen: Name und eigenes Passwort festlegen, danach angemeldet. */
 export function InvitationForm({ apiPath, basePath, token, minLength }: Props) {
+  const t = useAdminT();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const [issues, setIssues] = useState<FieldIssue[]>([]);
@@ -31,7 +33,7 @@ export function InvitationForm({ apiPath, basePath, token, minLength }: Props) {
     setPending(false);
     if (!result.ok) {
       const tokenIssue = issueFor(result.issues, "token");
-      setMessage(tokenIssue ?? (result.issues.length > 0 ? "Bitte die markierten Felder prüfen." : result.message));
+      setMessage(tokenIssue ?? (result.issues.length > 0 ? t("common.checkMarkedFields") : result.message));
       setIssues(result.issues);
       requestAnimationFrame(() => alertRef.current?.focus());
       return;
@@ -46,20 +48,20 @@ export function InvitationForm({ apiPath, basePath, token, minLength }: Props) {
           {message}
         </p>
       ) : null}
-      <TextField label="Name" name="name" autoComplete="name" hint="So erscheinst du für andere im Team." error={issueFor(issues, "name")} />
+      <TextField label={t("common.name")} name="name" autoComplete="name" hint={t("invitation.nameHint")} error={issueFor(issues, "name")} />
       <TextField
-        label="Passwort"
+        label={t("common.password")}
         name="password"
         type="password"
         autoComplete="new-password"
         required
         minLength={minLength}
         revealable
-        hint={`Mindestens ${String(minLength)} Zeichen. Ein Satz aus mehreren Wörtern ist sicher und gut zu merken.`}
+        hint={t("invitation.passwordHint", { n: minLength })}
         error={issueFor(issues, "password")}
       />
       <button className="ed-button ed-button--primary ed-button--block" type="submit" disabled={pending}>
-        {pending ? "Wird gespeichert …" : "Passwort festlegen und anmelden"}
+        {pending ? t("common.saving") : t("invitation.submit")}
       </button>
     </form>
   );

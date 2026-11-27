@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useAdminT } from "./i18n.js";
 
 interface Props {
   open: boolean;
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  /** Standard: «Abbrechen» in der Sprache der Oberfläche. */
   cancelLabel?: string;
   danger?: boolean;
   pending?: boolean;
@@ -18,7 +20,8 @@ interface Props {
  * Bestätigungsdialog auf Basis von <dialog>: Fokus bleibt im Dialog, Escape bricht ab,
  * danach kehrt der Fokus zum auslösenden Knopf zurück. Der sichere Weg ist vorausgewählt.
  */
-export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel = "Abbrechen", danger, pending, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, danger, pending, onConfirm, onCancel }: Props) {
+  const t = useAdminT();
   const ref = useRef<HTMLDialogElement>(null);
   // Eigene ID pro Dialog: Mehrere Dialoge auf einer Seite brauchen eindeutige Namen.
   const titleId = useId();
@@ -54,10 +57,10 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
       <div className="ed-dialog__body">{children}</div>
       <div className="ed-dialog__actions">
         <button type="button" className="ed-button" onClick={onCancel} autoFocus>
-          {cancelLabel}
+          {cancelLabel ?? t("common.cancel")}
         </button>
         <button type="button" className={`ed-button ${danger ? "ed-button--danger" : "ed-button--primary"}`} onClick={onConfirm} disabled={pending}>
-          {pending ? "Bitte warten …" : confirmLabel}
+          {pending ? t("common.pleaseWait") : confirmLabel}
         </button>
       </div>
     </dialog>

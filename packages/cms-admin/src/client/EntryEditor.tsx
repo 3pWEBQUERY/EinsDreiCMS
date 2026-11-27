@@ -2,9 +2,11 @@
 
 import type { BlockConfig, EntityPermissions, Fields } from "@einsdrei/cms";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { AdminI18n } from "../i18n.js";
 import { apiRequest, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { blockLabel, fieldId, FieldList, type Data, type RelationOption } from "./FieldEditor.js";
+import { useAdminI18n } from "./i18n.js";
 import { VersionHistory } from "./VersionHistory.js";
 
 type Status = "draft" | "published";
@@ -48,8 +50,8 @@ export interface EntryEditorProps {
 type Pending = "save" | "publish" | "unpublish" | "discard" | "trash" | "restore" | "purge" | null;
 type Dialog = "trash" | "purge" | "discard" | "unpublish" | null;
 
-const TIME = new Intl.DateTimeFormat("de-CH", { timeStyle: "short" });
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "short", timeStyle: "short" });
+const TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 
 function pickFields(fields: Fields, source: Data): Data {
   return Object.fromEntries(Object.keys(fields).map((name) => [name, source[name]]));
@@ -58,6 +60,8 @@ function pickFields(fields: Fields, source: Data): Data {
 /** Formular zum Anlegen und Bearbeiten eines Eintrags oder Einzeleintrags. */
 export function EntryEditor(props: EntryEditorProps) {
   const { kind, slug, noun, fields, drafts, initial, permissions, apiPath, basePath, listHref, relationOptions, locale, canUpload, people } = props;
+  const i18n = useAdminI18n();
+  const { t, formatDate } = i18n;
   const [entry, setEntry] = useState(initial);
   const [data, setData] = useState<Data>(initial.data);
   const [saved, setSaved] = useState(() => JSON.stringify(initial.data));
@@ -75,16 +79,16 @@ export function EntryEditor(props: EntryEditorProps) {
 
   const readOnlyReason = useMemo(() => {
     if (trashed) {
-      return "Dieser Eintrag liegt im Papierkorb. Zum Bearbeiten zuerst wiederherstellen.";
+      return t("entry.trashedReadOnly");
     }
     if (isNew ? !permissions.create : !permissions.update) {
-      return "Du hast kein Recht, hier etwas zu ändern.";
+      return t("entry.noPermission");
     }
     if (!drafts && !permissions.publish) {
-      return "Änderungen hier sind sofort sichtbar. Speichern darf nur, wer veröffentlichen darf.";
+      return t("entry.publishOnly");
     }
     return null;
-  }, [trashed, isNew, permissions, drafts]);
+  }, [trashed, isNew, permissions, drafts, t]);
 
   // Ungespeicherte Änderungen beim Verlassen der Seite nachfragen.
   useEffect(() => {
@@ -140,14 +144,14 @@ export function EntryEditor(props: EntryEditorProps) {
       return;
     }
     applyResult(result.data, next);
-    const time = TIME.format(new Date());
+    const time = formatDate(new Date(), TIME);
     const live = result.data.status === "published";
     const text =
       action === "publish" || !drafts
-        ? `Veröffentlicht um ${time}.`
+        ? t("entry.publishedAt", { time })
         : live
-          ? `Als Entwurf gespeichert um ${time}. Die Website zeigt weiterhin den veröffentlichten Stand.`
-          : `Gespeichert um ${time}.`;
+          ? t("entry.draftSavedLive", { time })
+          : t("entry.savedAt", { time });
     setMessage({ kind: "success", text });
   }
 
@@ -184,7 +188,7 @@ export function EntryEditor(props: EntryEditorProps) {
     setIssues([]);
     setMessage({
       kind: "success",
-      text: action === "unpublish" ? `Von der Website genommen um ${TIME.format(new Date())}. Der Eintrag ist jetzt ein Entwurf.` : "Entwurf verworfen. Angezeigt wird der veröffentlichte Stand.",
+      text: action === "unpublish" ? t("entry.unpublishedAt", { time: formatDate(new Date(), TIME) }) : t("entry.draftDiscarded"),
     });
   }
 
@@ -213,13 +217,13 @@ export function EntryEditor(props: EntryEditorProps) {
     }
     if (action === "restore") {
       setEntry({ ...entry, deletedAt: null });
-      setMessage({ kind: "success", text: `${noun} wiederhergestellt.` });
+      setMessage({ kind: "success", text: t("entry.restored", { noun }) });
       return;
     }
     window.location.assign(action === "trash" ? `${listHref}?filter=trash` : listHref);
   }
 
-  const statusLabel = trashed ? "Im Papierkorb" : entry.status === "published" ? "Veröffentlicht" : "Entwurf";
+  const statusLabel = trashed ? t("status.trash") : entry.status === "published" ? t("status.published") : t("status.draft");
   const busy = pending !== null;
   const canEdit = readOnlyReason === null;
   const live = !isNew && entry.status === "published";
@@ -238,10 +242,10 @@ export function EntryEditor(props: EntryEditorProps) {
           {isNew ? null : <span className={`ed-status ed-status--${trashed ? "trash" : entry.status}`}>{statusLabel}</span>}
           {live && entry.hasDraft && !trashed ? (
             <span className="ed-draft-note">
-              {`Unveröffentlichter Entwurf${entry.draftUpdatedAt ? ` vom ${DATE_TIME.format(new Date(entry.draftUpdatedAt))}` : ""}`}
+              {entry.draftUpdatedAt ? t("entry.draftNoteDate", { date: formatDate(entry.draftUpdatedAt, DATE_TIME) }) : t("entry.draftNote")}
             </span>
           ) : null}
-          {dirty ? <span className="ed-dirty">Ungespeicherte Änderungen</span> : null}
+          {dirty ? <span className="ed-dirty">{t("common.unsavedChanges")}</span> : null}
           {message?.kind === "success" ? <span className="ed-saved">{message.text}</span> : null}
         </div>
         <div className="ed-editor__actions">
@@ -249,12 +253,12 @@ export function EntryEditor(props: EntryEditorProps) {
             <>
               {permissions.delete ? (
                 <button type="button" className="ed-button ed-button--danger" onClick={() => { setDialog("purge"); }} disabled={busy}>
-                  Endgültig löschen
+                  {t("common.deletePermanently")}
                 </button>
               ) : null}
               {permissions.delete ? (
                 <button type="button" className="ed-button ed-button--primary" onClick={() => void lifecycle("restore")} disabled={busy}>
-                  {pending === "restore" ? "Wird wiederhergestellt …" : "Wiederherstellen"}
+                  {pending === "restore" ? t("entry.restoring") : t("entry.restore")}
                 </button>
               ) : null}
             </>
@@ -262,22 +266,22 @@ export function EntryEditor(props: EntryEditorProps) {
             <>
               {!isNew && kind === "collection" && permissions.delete ? (
                 <button type="button" className="ed-button ed-button--ghost" onClick={() => { setDialog("trash"); }} disabled={busy}>
-                  In den Papierkorb
+                  {t("entry.trash")}
                 </button>
               ) : null}
               {canEdit && drafts && live && kind === "collection" && permissions.publish ? (
                 <button type="button" className="ed-button ed-button--ghost" onClick={() => { setDialog("unpublish"); }} disabled={busy}>
-                  Von der Website nehmen
+                  {t("entry.unpublish")}
                 </button>
               ) : null}
               {canEdit && drafts && live && entry.hasDraft ? (
                 <button type="button" className="ed-button ed-button--ghost" onClick={() => { setDialog("discard"); }} disabled={busy}>
-                  Entwurf verwerfen
+                  {t("entry.discard")}
                 </button>
               ) : null}
               {canEdit && drafts ? (
                 <button type="submit" className={`ed-button${permissions.publish ? "" : " ed-button--primary"}`} disabled={busy}>
-                  {pending === "save" ? "Wird gespeichert …" : live ? "Als Entwurf speichern" : "Entwurf speichern"}
+                  {pending === "save" ? t("common.saving") : live ? t("entry.saveAsDraft") : t("entry.saveDraft")}
                 </button>
               ) : null}
               {canEdit && permissions.publish ? (
@@ -288,12 +292,12 @@ export function EntryEditor(props: EntryEditorProps) {
                   disabled={busy}
                 >
                   {pending === "publish"
-                    ? "Wird veröffentlicht …"
+                    ? t("entry.publishing")
                     : !drafts
-                      ? "Speichern"
+                      ? t("common.save")
                       : live
-                        ? "Änderungen veröffentlichen"
-                        : "Veröffentlichen"}
+                        ? t("entry.publishChanges")
+                        : t("entry.publish")}
                 </button>
               ) : null}
             </>
@@ -302,7 +306,7 @@ export function EntryEditor(props: EntryEditorProps) {
       </div>
 
       {locale ? (
-        <nav aria-label="Sprache" className="ed-locales">
+        <nav aria-label={t("entry.localeNav")} className="ed-locales">
           <ul className="ed-tabs">
             {locale.options.map((option) => (
               <li key={option.code}>
@@ -317,7 +321,7 @@ export function EntryEditor(props: EntryEditorProps) {
 
       {readOnlyReason ? <p className="ed-alert ed-alert--info">{readOnlyReason}</p> : null}
       {canEdit && live && drafts && !permissions.publish ? (
-        <p className="ed-alert ed-alert--info">Änderungen werden als Entwurf gespeichert. Sichtbar werden sie, wenn eine Person mit Recht sie veröffentlicht.</p>
+        <p className="ed-alert ed-alert--info">{t("entry.draftOnlyInfo")}</p>
       ) : null}
 
       {message && message.kind !== "success" ? (
@@ -325,11 +329,11 @@ export function EntryEditor(props: EntryEditorProps) {
           {message.text}
           {message.kind === "session" ? (
             <>
-              {" Deine Eingaben bleiben hier erhalten. "}
+              {t("entry.sessionKeep")}
               <a href={`${basePath}/anmelden`} target="_blank" rel="noopener">
-                In neuem Tab anmelden
+                {t("entry.sessionLink")}
               </a>
-              {", danach hier erneut speichern."}
+              {t("entry.sessionAfter")}
             </>
           ) : null}
         </p>
@@ -338,7 +342,7 @@ export function EntryEditor(props: EntryEditorProps) {
       {issues.length > 0 ? (
         <div className="ed-alert ed-summary" role="alert" tabIndex={-1} ref={summaryRef} aria-labelledby="ed-summary-title">
           <p id="ed-summary-title" className="ed-summary__title">
-            {issues.length === 1 ? "1 Feld braucht Aufmerksamkeit:" : `${String(issues.length)} Felder brauchen Aufmerksamkeit:`}
+            {issues.length === 1 ? t("entry.summaryOne") : t("entry.summaryMany", { n: issues.length })}
           </p>
           <ul>
             {issues.map((issue) => (
@@ -355,7 +359,7 @@ export function EntryEditor(props: EntryEditorProps) {
                     target?.scrollIntoView({ block: "center" });
                   }}
                 >
-                  {labelForPath(fields, issue.path, data) ?? noun}
+                  {labelForPath(fields, issue.path, data, i18n) ?? noun}
                 </a>
                 {`: ${issue.message}`}
               </li>
@@ -393,9 +397,7 @@ export function EntryEditor(props: EntryEditorProps) {
             setIssues([]);
             setMessage({
               kind: "success",
-              text: live
-                ? `Version ${String(number)} als Entwurf zurückgeholt. Sichtbar wird sie mit «Änderungen veröffentlichen».`
-                : `Version ${String(number)} zurückgeholt und gespeichert.`,
+              text: live ? t("entry.versionRestoredLive", { n: number }) : t("entry.versionRestored", { n: number }),
             });
           }}
         />
@@ -403,52 +405,53 @@ export function EntryEditor(props: EntryEditorProps) {
 
       <ConfirmDialog
         open={dialog === "discard"}
-        title="Entwurf verwerfen?"
-        confirmLabel="Entwurf verwerfen"
+        title={t("entry.discardTitle")}
+        confirmLabel={t("entry.discard")}
         danger
         pending={pending === "discard"}
         onConfirm={() => void draftAction("discard")}
         onCancel={() => { setDialog(null); }}
       >
-        <p>Alle Änderungen seit dem letzten Veröffentlichen gehen verloren. Der veröffentlichte Stand bleibt, wie er ist.</p>
+        <p>{t("entry.discardText")}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "unpublish"}
-        title={`${noun} von der Website nehmen?`}
-        confirmLabel="Von der Website nehmen"
+        title={t("entry.unpublishTitle", { noun })}
+        confirmLabel={t("entry.unpublish")}
         pending={pending === "unpublish"}
         onConfirm={() => void draftAction("unpublish")}
         onCancel={() => { setDialog(null); }}
       >
-        <p>Besucher sehen den Eintrag danach nicht mehr. Er bleibt als Entwurf erhalten und lässt sich wieder veröffentlichen.</p>
+        <p>{t("entry.unpublishText")}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "trash"}
-        title={`${noun} in den Papierkorb legen?`}
-        confirmLabel="In den Papierkorb"
+        title={t("entry.trashTitle", { noun })}
+        confirmLabel={t("entry.trash")}
         pending={pending === "trash"}
         onConfirm={() => void lifecycle("trash")}
         onCancel={() => { setDialog(null); }}
       >
-        <p>Der Eintrag ist danach nicht mehr auf der Website sichtbar. Aus dem Papierkorb lässt er sich jederzeit wiederherstellen.</p>
+        <p>{t("entry.trashText")}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "purge"}
-        title={`${noun} endgültig löschen?`}
-        confirmLabel="Endgültig löschen"
+        title={t("entry.purgeTitle", { noun })}
+        confirmLabel={t("common.deletePermanently")}
         danger
         pending={pending === "purge"}
         onConfirm={() => void lifecycle("purge")}
         onCancel={() => { setDialog(null); }}
       >
-        <p>Der Eintrag wird mit allen Übersetzungen und Listen gelöscht. Das lässt sich nicht rückgängig machen.</p>
+        <p>{t("entry.purgeText")}</p>
       </ConfirmDialog>
     </form>
   );
 }
 
 /** Lesbarer Name eines Feldpfads, z. B. «Preise 2 › Preis» für «prices.1.price» oder «Inhalt › Block 3: Galerie › Bild». */
-function labelForPath(fields: Fields, path: string, data: Data): string | undefined {
+function labelForPath(fields: Fields, path: string, data: Data, i18n: AdminI18n): string | undefined {
+  const { t, label } = i18n;
   if (!path) {
     return undefined;
   }
@@ -463,7 +466,7 @@ function labelForPath(fields: Fields, path: string, data: Data): string | undefi
       return parts.length > 0 ? parts.join(" › ") : path;
     }
     value = value && typeof value === "object" ? (value as Data)[name] : undefined;
-    parts.push(field.label ?? name);
+    parts.push(label(field.label) ?? name);
     const next = segments[index + 1] ?? "";
     if ((field.type === "list" || field.type === "blocks") && /^\d+$/.test(next)) {
       const item = Array.isArray(value) ? (value[Number(next)] as Data | undefined) : undefined;
@@ -471,11 +474,12 @@ function labelForPath(fields: Fields, path: string, data: Data): string | undefi
       index++;
       if (field.type === "blocks") {
         const block: BlockConfig | undefined = field.blocks.find((candidate) => candidate.slug === item?.type);
-        parts.push(`Block ${String(Number(next) + 1)}${block ? `: ${blockLabel(block)}` : ""}`);
+        const n = Number(next) + 1;
+        parts.push(block ? t("field.blockItemLabel", { n, label: blockLabel(block, label) }) : t("field.blockItem", { n }));
         current = block?.fields;
         continue;
       }
-      parts[parts.length - 1] = `${field.label ?? name} ${String(Number(next) + 1)}`;
+      parts[parts.length - 1] = `${label(field.label) ?? name} ${String(Number(next) + 1)}`;
     }
     current = field.type === "group" || field.type === "list" ? field.fields : undefined;
   }

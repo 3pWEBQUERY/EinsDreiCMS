@@ -3,6 +3,7 @@
 import { ImageIcon, Search, Upload } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { apiRequest, type FieldIssue } from "./api.js";
+import { useAdminT } from "./i18n.js";
 import { thumbnail, uploadImage, type MediaDto, type MediaListDto } from "./media.js";
 
 interface Props {
@@ -23,6 +24,7 @@ function asMedia(value: unknown): MediaDto | null {
 
 /** Bildfeld: Vorschau mit Alternativtext, Auswahl aus der Mediathek oder neu hochladen. */
 export function ImageInput({ id, label, value, onChange, readOnly, apiPath, canUpload, error, errorId }: Props) {
+  const t = useAdminT();
   const media = asMedia(value);
   const [open, setOpen] = useState(false);
   const chooseRef = useRef<HTMLButtonElement>(null);
@@ -38,13 +40,13 @@ export function ImageInput({ id, label, value, onChange, readOnly, apiPath, canU
           </div>
         </div>
       ) : (
-        <p className="ed-hint">Kein Bild gewählt.</p>
+        <p className="ed-hint">{t("image.none")}</p>
       )}
       {readOnly ? null : (
         <div className="ed-button-row">
           <button ref={chooseRef} type="button" className="ed-button" onClick={() => { setOpen(true); }}>
             <ImageIcon className="ed-icon" aria-hidden />
-            {media ? "Anderes Bild wählen" : "Bild wählen"}
+            {media ? t("image.chooseOther") : t("image.choose")}
           </button>
           {media ? (
             <button
@@ -55,7 +57,7 @@ export function ImageInput({ id, label, value, onChange, readOnly, apiPath, canU
                 chooseRef.current?.focus();
               }}
             >
-              Bild entfernen
+              {t("image.remove")}
             </button>
           ) : null}
         </div>
@@ -94,6 +96,7 @@ interface PickerProps {
 
 /** Dialog: Mediathek durchsuchen und ein Bild wählen, oder ein neues hochladen. */
 export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: PickerProps) {
+  const t = useAdminT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [search, setSearch] = useState("");
@@ -164,7 +167,7 @@ export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: Pic
       }}
     >
       <h2 className="ed-dialog__title" id={titleId}>
-        Bild wählen
+        {t("image.choose")}
       </h2>
       <div className="ed-dialog__body">
         {canUpload ? <UploadForm apiPath={apiPath} onUploaded={onSelect} /> : null}
@@ -178,7 +181,7 @@ export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: Pic
           }}
         >
           <label className="ed-sr-only" htmlFor={`${titleId}-search`}>
-            Mediathek durchsuchen
+            {t("picker.searchLabel")}
           </label>
           <span className="ed-input-wrap">
             <Search className="ed-icon" aria-hidden />
@@ -186,17 +189,17 @@ export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: Pic
               id={`${titleId}-search`}
               className="ed-input"
               type="search"
-              placeholder="Name oder Beschreibung"
+              placeholder={t("common.searchPlaceholder")}
               value={search}
               onChange={(event) => { setSearch(event.target.value); }}
             />
           </span>
           <button type="submit" className="ed-button">
-            Suchen
+            {t("common.search")}
           </button>
         </form>
         <div role="status" aria-live="polite" className="ed-sr-only">
-          {state === "ready" ? `${String(items.length)} Bilder angezeigt` : ""}
+          {state === "ready" ? t("picker.count", { n: items.length }) : ""}
         </div>
         {state === "error" ? (
           <p className="ed-alert" role="alert">
@@ -208,13 +211,13 @@ export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: Pic
                 load(1, query);
               }}
             >
-              Erneut laden
+              {t("common.reload")}
             </button>
           </p>
         ) : null}
-        {state === "loading" && items.length === 0 ? <p className="ed-hint">Bilder werden geladen …</p> : null}
+        {state === "loading" && items.length === 0 ? <p className="ed-hint">{t("picker.loading")}</p> : null}
         {state === "ready" && items.length === 0 ? (
-          <p className="ed-hint">{query ? `Keine Bilder zu «${query}».` : "Die Mediathek ist noch leer. Lade oben ein Bild hoch."}</p>
+          <p className="ed-hint">{query ? t("picker.noResults", { query }) : t("picker.empty")}</p>
         ) : null}
         {items.length > 0 ? (
           <ul className="ed-media-grid ed-media-grid--picker">
@@ -237,13 +240,13 @@ export function MediaPickerDialog({ apiPath, canUpload, onSelect, onClose }: Pic
             }}
             disabled={state === "loading"}
           >
-            {state === "loading" ? "Wird geladen …" : "Weitere Bilder laden"}
+            {state === "loading" ? t("common.loading") : t("picker.more")}
           </button>
         ) : null}
       </div>
       <div className="ed-dialog__actions">
         <button type="button" className="ed-button" onClick={onClose}>
-          Abbrechen
+          {t("common.cancel")}
         </button>
       </div>
     </dialog>
@@ -260,6 +263,7 @@ export function UploadForm({
   folderId?: string | null;
   onUploaded: (item: MediaDto) => void;
 }) {
+  const t = useAdminT();
   const formId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -274,11 +278,11 @@ export function UploadForm({
     <div className="ed-upload" role="group" aria-labelledby={`${formId}-title`}>
       <h3 className="ed-upload__title" id={`${formId}-title`}>
         <Upload className="ed-icon" aria-hidden />
-        Neues Bild hochladen
+        {t("upload.title")}
       </h3>
       <div className="ed-field">
         <label className="ed-label" htmlFor={`${formId}-file`}>
-          Datei <span className="ed-label__suffix">(JPEG, PNG, WebP oder AVIF)</span>
+          {t("upload.file")} <span className="ed-label__suffix">{t("upload.fileTypes")}</span>
         </label>
         <input
           ref={fileRef}
@@ -301,10 +305,10 @@ export function UploadForm({
       </div>
       <div className="ed-field">
         <label className="ed-label" htmlFor={`${formId}-alt`}>
-          Alternativtext
+          {t("upload.alt")}
         </label>
         <p className="ed-hint" id={`${formId}-alt-hint`}>
-          Beschreibe, was auf dem Bild zu sehen ist – für Menschen, die es nicht sehen können.
+          {t("upload.altHint")}
         </p>
         <textarea
           id={`${formId}-alt`}
@@ -338,10 +342,10 @@ export function UploadForm({
           onClick={() => {
             const missing: FieldIssue[] = [];
             if (!file) {
-              missing.push({ path: "file", message: "Wähle eine Bilddatei." });
+              missing.push({ path: "file", message: t("upload.fileMissing") });
             }
             if (!alt.trim()) {
-              missing.push({ path: "alt", message: "Beschreibe das Bild für Menschen, die es nicht sehen (Alternativtext)." });
+              missing.push({ path: "alt", message: t("upload.altMissing") });
             }
             if (missing.length > 0 || !file) {
               setIssues(missing);
@@ -367,7 +371,7 @@ export function UploadForm({
             });
           }}
         >
-          {pending ? "Wird hochgeladen …" : "Hochladen"}
+          {pending ? t("upload.uploading") : t("upload.submit")}
         </button>
       </div>
     </div>

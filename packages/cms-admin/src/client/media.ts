@@ -1,6 +1,6 @@
 "use client";
 
-import type { FieldIssue } from "./api.js";
+import { localeHeaders, requestT, type FieldIssue } from "./api.js";
 
 /** Bild, wie es die REST-Schnittstelle liefert (Zeitpunkte als Text). */
 export interface MediaDto {
@@ -47,15 +47,15 @@ export async function uploadImage(apiPath: string, file: File, alt: string, fold
       method: "POST",
       body: form,
       credentials: "same-origin",
-      headers: { "x-einsdrei-upload": "1" },
+      headers: { ...localeHeaders(), "x-einsdrei-upload": "1" },
     });
   } catch {
-    return { ok: false, message: "Keine Verbindung. Bitte Netzwerk prüfen und erneut versuchen.", issues: [] };
+    return { ok: false, message: requestT()("api.offline"), issues: [] };
   }
   const body = (await response.json().catch(() => null)) as { error?: { message?: string; issues?: FieldIssue[] } } | MediaDto | null;
   if (response.ok && body && "id" in body) {
     return { ok: true, item: body };
   }
   const error = body && "error" in body ? body.error : undefined;
-  return { ok: false, message: error?.message ?? "Hochladen fehlgeschlagen. Bitte erneut versuchen.", issues: error?.issues ?? [] };
+  return { ok: false, message: error?.message ?? requestT()("api.uploadFailed"), issues: error?.issues ?? [] };
 }

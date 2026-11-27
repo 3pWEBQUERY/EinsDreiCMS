@@ -1,66 +1,68 @@
-import type { AuthUser, LoginEvent, UserRecord } from "@einsdrei/cms";
+import { localizedText, type AuthUser, type LoginEvent, type UserRecord } from "@einsdrei/cms";
 import { ChevronLeft, UserPlus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { InviteForm, UserEditor, type RoleOption } from "../client/UserForms.js";
 import type { AdminContext } from "../context.js";
+import { isAdminMessageKey, type AdminI18n } from "../i18n.js";
 import type { Query } from "./CollectionList.js";
 
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" });
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" };
 
 export function roleOptions(ctx: AdminContext): RoleOption[] {
-  return Object.entries(ctx.cms.auth.roles).map(([key, role]) => ({ key, label: role.label }));
+  return Object.entries(ctx.cms.auth.roles).map(([key, role]) => ({ key, label: localizedText(role.label, ctx.i18n.locale) }));
 }
 
 function roleLabel(ctx: AdminContext, role: string): string {
-  return ctx.cms.auth.roles[role]?.label ?? role;
+  return localizedText(ctx.cms.auth.roles[role]?.label, ctx.i18n.locale) ?? role;
 }
 
-function accessState(user: UserRecord): { key: string; label: string } {
+function accessState(user: UserRecord, { t }: AdminI18n): { key: string; label: string } {
   if (user.pending) {
-    return { key: "draft", label: "Eingeladen" };
+    return { key: "draft", label: t("users.stateInvited") };
   }
   if (user.disabledAt) {
-    return { key: "trash", label: "Gesperrt" };
+    return { key: "trash", label: t("users.stateLocked") };
   }
-  return { key: "published", label: "Aktiv" };
+  return { key: "published", label: t("users.stateActive") };
 }
 
 export async function UsersListPage({ ctx, user, query }: { ctx: AdminContext; user: AuthUser; query: Query }) {
+  const { t, formatDate } = ctx.i18n;
   const users = await ctx.cms.auth.listUsers(user);
   const invited = typeof query.eingeladen === "string" ? query.eingeladen : undefined;
   const base = `${ctx.basePath}/benutzer`;
   return (
     <>
       <div className="ed-page-head">
-        <h1 className="ed-page-title">Benutzer</h1>
+        <h1 className="ed-page-title">{t("shell.users")}</h1>
         <a className="ed-button ed-button--primary ed-page-head__action" href={`${base}/einladen`}>
           <UserPlus className="ed-icon" aria-hidden />
-          Person einladen
+          {t("users.invite")}
         </a>
       </div>
-      <div role="status">{invited ? <p className="ed-alert ed-alert--success">{`Einladung an ${invited} gesendet.`}</p> : null}</div>
-      <p className="ed-page-meta">{`${String(users.length)} ${users.length === 1 ? "Konto" : "Konten"}`}</p>
+      <div role="status">{invited ? <p className="ed-alert ed-alert--success">{t("users.invited", { email: invited })}</p> : null}</div>
+      <p className="ed-page-meta">{t(users.length === 1 ? "users.countOne" : "users.countMany", { n: users.length })}</p>
       <table className="ed-table">
-        <caption className="ed-sr-only">Benutzer, alphabetisch</caption>
+        <caption className="ed-sr-only">{t("users.caption")}</caption>
         <thead>
           <tr>
-            <th scope="col">Name</th>
-            <th scope="col" className="ed-col-tertiary">E-Mail</th>
-            <th scope="col">Rolle</th>
-            <th scope="col">Zugang</th>
-            <th scope="col" className="ed-col-secondary">Zwei-Faktor</th>
-            <th scope="col" className="ed-cell-number ed-col-secondary">Letzte Anmeldung</th>
+            <th scope="col">{t("common.name")}</th>
+            <th scope="col" className="ed-col-tertiary">{t("common.email")}</th>
+            <th scope="col">{t("users.role")}</th>
+            <th scope="col">{t("users.access")}</th>
+            <th scope="col" className="ed-col-secondary">{t("users.twoFactorColumn")}</th>
+            <th scope="col" className="ed-cell-number ed-col-secondary">{t("users.lastLogin")}</th>
           </tr>
         </thead>
         <tbody>
           {users.map((record) => {
-            const state = accessState(record);
+            const state = accessState(record, ctx.i18n);
             return (
               <tr key={record.id}>
                 <th scope="row" className="ed-cell-title">
                   <a className="ed-row-link" href={`${base}/${record.id}`}>
                     {record.name ?? record.email}
-                    {record.id === user.id ? <span className="ed-label__suffix"> (du)</span> : null}
+                    {record.id === user.id ? <span className="ed-label__suffix">{t("users.you")}</span> : null}
                   </a>
                 </th>
                 <td className="ed-col-tertiary">{record.email}</td>
@@ -68,8 +70,8 @@ export async function UsersListPage({ ctx, user, query }: { ctx: AdminContext; u
                 <td>
                   <span className={`ed-status ed-status--${state.key}`}>{state.label}</span>
                 </td>
-                <td className="ed-col-secondary">{record.totpEnabled ? "Ein" : "Aus"}</td>
-                <td className="ed-cell-number ed-col-secondary">{record.lastLoginAt ? DATE_TIME.format(record.lastLoginAt) : "–"}</td>
+                <td className="ed-col-secondary">{record.totpEnabled ? t("common.on") : t("common.off")}</td>
+                <td className="ed-cell-number ed-col-secondary">{record.lastLoginAt ? formatDate(record.lastLoginAt, DATE_TIME) : "–"}</td>
               </tr>
             );
           })}
@@ -83,7 +85,7 @@ function Back({ ctx }: { ctx: AdminContext }) {
   return (
     <a className="ed-back" href={`${ctx.basePath}/benutzer`}>
       <ChevronLeft className="ed-icon" aria-hidden />
-      Benutzer
+      {ctx.i18n.t("shell.users")}
     </a>
   );
 }
@@ -93,7 +95,7 @@ export function InvitePage({ ctx }: { ctx: AdminContext }) {
     <>
       <Back ctx={ctx} />
       <div className="ed-page-head">
-        <h1 className="ed-page-title">Person einladen</h1>
+        <h1 className="ed-page-title">{ctx.i18n.t("users.invite")}</h1>
       </div>
       <InviteForm apiPath={ctx.apiPath} usersHref={`${ctx.basePath}/benutzer`} roles={roleOptions(ctx)} />
     </>
@@ -106,13 +108,14 @@ export async function UserPage({ ctx, user, id }: { ctx: AdminContext; user: Aut
     notFound();
   }
   const events = await ctx.cms.auth.listLoginEvents(user, { userId: id, limit: 10 });
+  const { t } = ctx.i18n;
   return (
     <>
       <Back ctx={ctx} />
       <div className="ed-page-head">
         <h1 className="ed-page-title">{record.name ?? record.email}</h1>
       </div>
-      <p className="ed-page-meta">{`${record.email} · ${roleLabel(ctx, record.role)} · Zwei-Faktor ${record.totpEnabled ? "ein" : "aus"}`}</p>
+      <p className="ed-page-meta">{t("users.meta", { email: record.email, role: roleLabel(ctx, record.role), state: record.totpEnabled ? t("users.twoFactorOn") : t("users.twoFactorOff") })}</p>
       <UserEditor
         apiPath={ctx.apiPath}
         usersHref={`${ctx.basePath}/benutzer`}
@@ -122,65 +125,59 @@ export async function UserPage({ ctx, user, id }: { ctx: AdminContext; user: Aut
       />
       <section className="ed-section" aria-labelledby="ed-user-events">
         <h2 className="ed-section-heading" id="ed-user-events">
-          Letzte Anmeldungen
+          {t("users.recentLogins")}
         </h2>
-        <LoginEventsTable events={events} showEmail={false} />
+        <LoginEventsTable i18n={ctx.i18n} events={events} showEmail={false} />
       </section>
     </>
   );
 }
 
-const REASONS: Record<string, string> = {
-  password: "Passwort",
-  totp: "Passwort und Code",
-  recovery_code: "Passwort und Wiederherstellungscode",
-  invitation: "Einladung angenommen",
-  password_reset: "Passwort zurückgesetzt",
-  invalid_credentials: "Falsches Passwort oder unbekannte E-Mail",
-  invalid_two_factor: "Falscher Code",
-  disabled: "Konto gesperrt",
-  rate_limited: "Zu viele Versuche, gesperrt",
-};
+function reasonLabel({ t }: AdminI18n, reason: string): string {
+  const key = `reason.${reason}`;
+  return isAdminMessageKey(key) ? t(key) : reason;
+}
 
-function device(userAgent: string | null): string {
+function device({ t }: AdminI18n, userAgent: string | null): string {
   if (!userAgent) {
     return "–";
   }
   const browser = /Firefox|Edg|Chrome|Safari/.exec(userAgent)?.[0]?.replace("Edg", "Edge") ?? "Browser";
   const system = /iPhone|iPad|Android|Mac OS X|Windows|Linux/.exec(userAgent)?.[0]?.replace("Mac OS X", "macOS") ?? "";
-  return system ? `${browser} auf ${system}` : browser;
+  return system ? t("events.deviceOn", { browser, system }) : browser;
 }
 
-export function LoginEventsTable({ events, showEmail }: { events: LoginEvent[]; showEmail: boolean }) {
+export function LoginEventsTable({ i18n, events, showEmail }: { i18n: AdminI18n; events: LoginEvent[]; showEmail: boolean }) {
+  const { t, formatDate } = i18n;
   if (events.length === 0) {
-    return <p className="ed-hint">Noch keine Anmeldungen.</p>;
+    return <p className="ed-hint">{t("events.none")}</p>;
   }
   return (
     <table className="ed-table">
-      <caption className="ed-sr-only">Anmeldungen, neueste zuerst</caption>
+      <caption className="ed-sr-only">{t("events.caption")}</caption>
       <thead>
         <tr>
-          <th scope="col">Zeitpunkt</th>
-          {showEmail ? <th scope="col">E-Mail</th> : null}
-          <th scope="col">Ergebnis</th>
-          <th scope="col" className="ed-col-secondary">Adresse</th>
-          <th scope="col" className="ed-col-tertiary">Gerät</th>
+          <th scope="col">{t("events.time")}</th>
+          {showEmail ? <th scope="col">{t("common.email")}</th> : null}
+          <th scope="col">{t("events.result")}</th>
+          <th scope="col" className="ed-col-secondary">{t("events.address")}</th>
+          <th scope="col" className="ed-col-tertiary">{t("events.device")}</th>
         </tr>
       </thead>
       <tbody>
         {events.map((event) => (
           <tr key={event.id}>
             <td>
-              <time dateTime={event.createdAt.toISOString()}>{DATE_TIME.format(event.createdAt)}</time>
+              <time dateTime={event.createdAt.toISOString()}>{formatDate(event.createdAt, DATE_TIME)}</time>
             </td>
             {showEmail ? <td>{event.email}</td> : null}
             <td>
               <span className={`ed-status ed-status--${event.success ? "published" : "trash"}`}>
-                {`${event.success ? "Erfolgreich" : "Abgelehnt"}: ${REASONS[event.reason] ?? event.reason}`}
+                {`${event.success ? t("events.success") : t("events.rejected")}: ${reasonLabel(i18n, event.reason)}`}
               </span>
             </td>
             <td className="ed-col-secondary">{event.ip ?? "–"}</td>
-            <td className="ed-col-tertiary">{device(event.userAgent)}</td>
+            <td className="ed-col-tertiary">{device(i18n, event.userAgent)}</td>
           </tr>
         ))}
       </tbody>
@@ -193,10 +190,10 @@ export async function LoginEventsPage({ ctx, user }: { ctx: AdminContext; user: 
   return (
     <>
       <div className="ed-page-head">
-        <h1 className="ed-page-title">Anmeldeprotokoll</h1>
+        <h1 className="ed-page-title">{ctx.i18n.t("panel.loginLog")}</h1>
       </div>
-      <p className="ed-page-meta">Die letzten 200 Anmeldeversuche, neueste zuerst.</p>
-      <LoginEventsTable events={events} showEmail />
+      <p className="ed-page-meta">{ctx.i18n.t("events.intro")}</p>
+      <LoginEventsTable i18n={ctx.i18n} events={events} showEmail />
     </>
   );
 }

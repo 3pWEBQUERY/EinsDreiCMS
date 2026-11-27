@@ -4,6 +4,7 @@ import { History } from "lucide-react";
 import { useId, useState } from "react";
 import { apiRequest } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { useAdminI18n } from "./i18n.js";
 
 interface Version {
   id: string;
@@ -22,10 +23,11 @@ interface Props {
   onRestored: (number: number, doc: Record<string, unknown>) => Promise<void>;
 }
 
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short" });
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** Versionsverlauf: jede Veröffentlichung als Version, zurückholbar als Entwurf. */
 export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored }: Props) {
+  const { t, formatDate } = useAdminI18n();
   const headingId = useId();
   const [open, setOpen] = useState(false);
   const [versions, setVersions] = useState<Version[] | null>(null);
@@ -60,9 +62,9 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
     <section className="ed-section ed-versions" aria-labelledby={headingId}>
       <h2 className="ed-section-heading" id={headingId}>
         <History className="ed-icon" aria-hidden />
-        Versionen
+        {t("versions.title")}
       </h2>
-      <p className="ed-hint">Jedes Veröffentlichen legt eine Version an. Eine frühere Version lässt sich als Entwurf zurückholen und prüfen, bevor sie live geht.</p>
+      <p className="ed-hint">{t("versions.hint")}</p>
       {open ? null : (
         <div>
           <button
@@ -74,7 +76,7 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
               void load();
             }}
           >
-            Versionen anzeigen
+            {t("versions.show")}
           </button>
         </div>
       )}
@@ -82,21 +84,21 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
         <p className="ed-alert" role="alert">
           {error}{" "}
           <button type="button" className="ed-link" onClick={() => void load()}>
-            Erneut laden
+            {t("common.reload")}
           </button>
         </p>
       ) : null}
-      {open && versions === null && !error ? <p className="ed-hint">Versionen werden geladen …</p> : null}
-      {versions?.length === 0 ? <p className="ed-hint">Noch keine Version: Der Eintrag wurde noch nie veröffentlicht.</p> : null}
+      {open && versions === null && !error ? <p className="ed-hint">{t("versions.loading")}</p> : null}
+      {versions?.length === 0 ? <p className="ed-hint">{t("versions.none")}</p> : null}
       {versions && versions.length > 0 ? (
         <ol className="ed-versions__list">
           {versions.map((version, index) => (
             <li key={version.id} className="ed-versions__item">
-              <span className="ed-versions__number">{`Version ${String(version.number)}`}</span>
+              <span className="ed-versions__number">{t("versions.number", { n: version.number })}</span>
               <span className="ed-versions__meta">
-                {DATE_TIME.format(new Date(version.createdAt))}
+                {formatDate(version.createdAt, DATE_TIME)}
                 {people[version.authorId ?? ""] ? ` · ${people[version.authorId ?? ""] ?? ""}` : ""}
-                {index === 0 ? " · zuletzt veröffentlicht" : ""}
+                {index === 0 ? t("versions.latest") : ""}
               </span>
               {canRestore && index > 0 ? (
                 <button
@@ -111,7 +113,7 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
                     }
                   }}
                 >
-                  {pending === version.id ? "Wird zurückgeholt …" : `Version ${String(version.number)} zurückholen`}
+                  {pending === version.id ? t("versions.restoring") : t("versions.restoreButton", { n: version.number })}
                 </button>
               ) : null}
             </li>
@@ -120,8 +122,8 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
       ) : null}
       <ConfirmDialog
         open={confirm !== null}
-        title={`Version ${String(confirm?.number ?? "")} zurückholen?`}
-        confirmLabel="Zurückholen"
+        title={t("versions.restoreTitle", { n: confirm?.number ?? "" })}
+        confirmLabel={t("versions.restoreConfirm")}
         danger
         pending={pending !== null}
         onConfirm={() => {
@@ -131,7 +133,7 @@ export function VersionHistory({ endpoint, people, canRestore, dirty, onRestored
         }}
         onCancel={() => { setConfirm(null); }}
       >
-        <p>Deine ungespeicherten Änderungen im Formular gehen dabei verloren.</p>
+        <p>{t("versions.restoreText")}</p>
       </ConfirmDialog>
     </section>
   );

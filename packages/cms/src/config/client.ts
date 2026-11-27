@@ -6,6 +6,11 @@ import { DEFAULT_UI_LOCALE, localizedText, type LocalizedText, type UiLocale } f
 import { titleFieldOf, type CmsConfig } from "./define.js";
 import type { Fields } from "./fields.js";
 
+/** Zweisprachige Beschriftung (nicht etwa ein Feld, das «label» heisst, z. B. in einer Gruppe). */
+function isLabel(value: unknown): value is LocalizedText {
+  return typeof value === "object" && value !== null && !("type" in value) && typeof (value as { de?: unknown }).de === "string";
+}
+
 function strip(value: unknown, locale: UiLocale): unknown {
   if (typeof value === "function") {
     return undefined;
@@ -18,7 +23,7 @@ function strip(value: unknown, locale: UiLocale): unknown {
       Object.entries(value)
         .filter(([key, entry]) => key !== "migrations" && typeof entry !== "function")
         // Beschriftungen in der Sprache der Oberfläche als Text.
-        .map(([key, entry]) => [key, key === "label" && entry && typeof entry === "object" ? localizedText(entry as LocalizedText, locale) : strip(entry, locale)]),
+        .map(([key, entry]) => [key, key === "label" && isLabel(entry) ? localizedText(entry, locale) : strip(entry, locale)]),
     );
   }
   return value;

@@ -3,6 +3,7 @@
 import "@einsdrei/cms-admin/styles.css";
 import "@einsdrei/cms-editor/styles.css";
 import {
+  AdminI18nProvider,
   ConfirmDialog,
   FieldList,
   LoginForm,
@@ -439,6 +440,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   const selectedArea = selected && selectedDoc ? blocksArea(selectedDoc, selected.path) : null;
 
   return (
+    <AdminI18nProvider locale={uiLocale}>
     <EditorTextContext.Provider value={tx}>
     <div className="ed-live-ui" data-editor={EDITOR_MARKER} data-ready={ready ? "true" : undefined}>
       <header className="ed-live-bar" aria-label={tx.barLabel}>
@@ -696,6 +698,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       ) : null}
     </div>
     </EditorTextContext.Provider>
+    </AdminI18nProvider>
   );
 }
 

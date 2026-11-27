@@ -1,6 +1,7 @@
-import { titleFieldOf, type AuthUser, type CollectionApi, type CollectionConfig, type Field, type Fields } from "@einsdrei/cms";
+import { localizedText, titleFieldOf, type AuthUser, type CollectionApi, type CollectionConfig, type Field, type Fields } from "@einsdrei/cms";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import type { AdminContext } from "../context.js";
+import type { AdminI18n, AdminMessageKey } from "../i18n.js";
 
 export type Query = Record<string, string | string[] | undefined>;
 
@@ -8,16 +9,15 @@ const PAGE_SIZE = 25;
 
 type Filter = "all" | "draft" | "published" | "trash";
 
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "Alle" },
-  { key: "draft", label: "Entwürfe" },
-  { key: "published", label: "Veröffentlicht" },
-  { key: "trash", label: "Papierkorb" },
+const FILTERS: { key: Filter; label: AdminMessageKey }[] = [
+  { key: "all", label: "filter.all" },
+  { key: "draft", label: "filter.draft" },
+  { key: "published", label: "filter.published" },
+  { key: "trash", label: "filter.trash" },
 ];
 
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" });
-const DATE = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeZone: "Europe/Zurich" });
-const NUMBER = new Intl.NumberFormat("de-CH");
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" };
+const DATE: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: "Europe/Zurich" };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -31,24 +31,24 @@ interface Column {
   priority: "primary" | "secondary" | "tertiary";
 }
 
-function formatValue(definition: Field | undefined, value: unknown): string {
+function formatValue({ t, formatDate, formatNumber, label }: AdminI18n, definition: Field | undefined, value: unknown): string {
   if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
     return "–";
   }
   switch (definition?.type) {
     case "checkbox":
-      return value === true ? "Ja" : "Nein";
+      return value === true ? t("common.yes") : t("common.no");
     case "number":
-      return NUMBER.format(value as number);
+      return formatNumber(value as number);
     case "date":
-      return definition.mode === "date" ? DATE.format(new Date(`${value as string}T00:00:00`)) : DATE_TIME.format(new Date(value as string));
+      return definition.mode === "date" ? formatDate(`${value as string}T00:00:00`, DATE) : formatDate(value as string, DATE_TIME);
     case "select": {
-      const labels = new Map(definition.options.map((option) => (typeof option === "string" ? [option, option] : [option.value, option.label])));
+      const labels = new Map(definition.options.map((option) => (typeof option === "string" ? [option, option] : [option.value, label(option.label)])));
       const values = Array.isArray(value) ? (value as string[]) : [value as string];
       return values.map((item) => labels.get(item) ?? item).join(", ");
     }
     case "relationship":
-      return Array.isArray(value) ? `${String(value.length)} verknüpft` : "verknüpft";
+      return Array.isArray(value) ? t("list.linkedCount", { n: value.length }) : t("list.linked");
     default:
       return typeof value === "string" ? value : JSON.stringify(value);
   }
@@ -67,9 +67,11 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
   if (!api) {
     return null;
   }
-  const label = collection.labels?.plural ?? collection.slug;
+  const { t, locale, formatDate } = ctx.i18n;
+  const label = localizedText(collection.labels?.plural, locale) ?? collection.slug;
+  const singular = localizedText(collection.labels?.singular, locale) ?? t("common.entry");
   const titleField = titleFieldOf(collection);
-  const titleLabel = titleField ? (collection.fields[titleField]?.label ?? "Titel") : "Eintrag";
+  const titleLabel = titleField ? (localizedText(collection.fields[titleField]?.label, locale) ?? t("list.titleColumn")) : t("common.entry");
 
   const search = first(query.q)?.trim() ?? "";
   const filterParam = first(query.filter);
@@ -79,13 +81,13 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
     ...(titleField ? [{ key: titleField, label: titleLabel, sortable: true, numeric: false, priority: "primary" as const }] : []),
     ...extraColumns.map((key) => ({
       key,
-      label: collection.fields[key]?.label ?? key,
+      label: localizedText(collection.fields[key]?.label, locale) ?? key,
       sortable: !(collection.fields[key]?.type === "select" && collection.fields[key].hasMany) && collection.fields[key]?.type !== "relationship",
       numeric: collection.fields[key]?.type === "number",
       priority: "tertiary" as const,
     })),
-    { key: "status", label: "Status", sortable: true, numeric: false, priority: "primary" },
-    { key: "updatedAt", label: "Geändert", sortable: true, numeric: true, priority: "secondary" },
+    { key: "status", label: t("list.statusColumn"), sortable: true, numeric: false, priority: "primary" },
+    { key: "updatedAt", label: t("list.updatedColumn"), sortable: true, numeric: true, priority: "secondary" },
   ];
   const sortParam = first(query.sort) ?? "-updatedAt";
   const sortKey = sortParam.replace(/^-/, "");
@@ -118,8 +120,9 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
   };
   const from = result.totalDocs === 0 ? 0 : (result.page - 1) * result.limit + 1;
   const to = Math.min(result.page * result.limit, result.totalDocs);
-  const filterLabel = FILTERS.find((item) => item.key === filter)?.label ?? "Alle";
-  const sortLabel = columns.find((column) => column.key === activeSort)?.label ?? "Geändert";
+  const filterLabel = t(FILTERS.find((item) => item.key === filter)?.label ?? "filter.all");
+  const sortLabel = columns.find((column) => column.key === activeSort)?.label ?? t("list.updatedColumn");
+  const direction = descending ? t("list.descending") : t("list.ascending");
 
   return (
     <>
@@ -128,7 +131,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
         {canCreate ? (
           <a className="ed-button ed-button--primary ed-page-head__action" href={`${listPath}/neu`}>
             <Plus className="ed-icon" aria-hidden />
-            {`${collection.labels?.singular ?? "Eintrag"} anlegen`}
+            {t("common.create", { noun: singular })}
           </a>
         ) : null}
       </div>
@@ -140,7 +143,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
           <div className="ed-input-wrap">
             <Search className="ed-icon" aria-hidden />
             <label className="ed-sr-only" htmlFor="ed-search">
-              {`${label} durchsuchen`}
+              {t("list.searchLabel", { label })}
             </label>
             <input
               id="ed-search"
@@ -148,20 +151,20 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
               type="search"
               name="q"
               defaultValue={search}
-              placeholder={`${titleLabel} suchen`}
+              placeholder={t("list.searchPlaceholder", { label: titleLabel })}
               autoComplete="off"
             />
           </div>
           <button className="ed-button" type="submit">
-            Suchen
+            {t("common.search")}
           </button>
         </form>
-        <nav aria-label="Nach Status filtern">
+        <nav aria-label={t("list.filterNav")}>
           <ul className="ed-tabs">
             {FILTERS.map((item) => (
               <li key={item.key}>
                 <a className="ed-tab" href={href({ filter: item.key === "all" ? undefined : item.key, page: undefined })} aria-current={item.key === filter ? "page" : undefined}>
-                  {item.label}
+                  {t(item.label)}
                 </a>
               </li>
             ))}
@@ -171,9 +174,9 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
 
       <p className="ed-page-meta" role="status">
         {result.totalDocs === 0
-          ? "Keine Einträge"
-          : `${String(from)}–${String(to)} von ${String(result.totalDocs)} ${result.totalDocs === 1 ? "Eintrag" : "Einträgen"}`}
-        {search ? ` für «${search}»` : ""}
+          ? t("list.none")
+          : t(result.totalDocs === 1 ? "list.rangeOne" : "list.rangeMany", { from, to, total: result.totalDocs })}
+        {search ? t("list.forSearch", { search }) : ""}
         {filter === "all" ? "" : ` · ${filterLabel}`}
       </p>
 
@@ -181,26 +184,26 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
         search || filter !== "all" ? (
           <div className="ed-empty">
             <p>
-              {search ? `Keine Treffer für «${search}»` : `Keine Einträge im Filter «${filterLabel}»`}
-              {search && filter !== "all" ? ` im Filter «${filterLabel}».` : "."}
+              {search ? t("list.noHits", { search }) : t("list.noneInFilter", { filter: filterLabel })}
+              {search && filter !== "all" ? t("list.inFilter", { filter: filterLabel }) : "."}
             </p>
             <a className="ed-button" href={listPath}>
-              Suche und Filter zurücksetzen
+              {t("list.reset")}
             </a>
           </div>
         ) : (
           <div className="ed-empty">
-            <p>{`Noch keine Einträge in «${label}».`}</p>
+            <p>{t("list.empty", { label })}</p>
             {canCreate ? (
               <a className="ed-button ed-button--primary" href={`${listPath}/neu`}>
-                {`${collection.labels?.singular ?? "Eintrag"} anlegen`}
+                {t("common.create", { noun: singular })}
               </a>
             ) : null}
           </div>
         )
       ) : (
         <table className="ed-table">
-          <caption className="ed-sr-only">{`${label}, sortiert nach ${sortLabel} ${descending ? "absteigend" : "aufsteigend"}`}</caption>
+          <caption className="ed-sr-only">{t("list.caption", { label, column: sortLabel, direction })}</caption>
           <thead>
             <tr>
               {columns.map((column) => {
@@ -220,7 +223,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                       <a
                         className="ed-sort"
                         href={href({ sort: nextSort === "-updatedAt" ? undefined : nextSort, page: undefined })}
-                        aria-label={`${column.label}, ${isActive ? `sortiert ${descending ? "absteigend" : "aufsteigend"}` : "sortieren"}`}
+                        aria-label={isActive ? t("list.sortedAria", { column: column.label, direction }) : t("list.sortAria", { column: column.label })}
                       >
                         {column.label}
                         {isActive ? (
@@ -252,7 +255,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                       return (
                         <th key={column.key} scope="row" className="ed-cell-title">
                           <a className="ed-row-link" href={`${listPath}/${doc.id}`}>
-                            {typeof title === "string" && title ? title : "Ohne Titel"}
+                            {typeof title === "string" && title ? title : t("common.untitled")}
                           </a>
                         </th>
                       );
@@ -262,7 +265,7 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                       return (
                         <td key={column.key}>
                           <span className={`ed-status ed-status--${state}`}>
-                            {state === "trash" ? "Im Papierkorb" : state === "published" ? "Veröffentlicht" : "Entwurf"}
+                            {state === "trash" ? t("status.trash") : state === "published" ? t("status.published") : t("status.draft")}
                           </span>
                         </td>
                       );
@@ -270,13 +273,13 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
                     if (column.key === "updatedAt") {
                       return (
                         <td key={column.key} className="ed-cell-number ed-col-secondary">
-                          <time dateTime={doc.updatedAt.toISOString()}>{DATE_TIME.format(doc.updatedAt)}</time>
+                          <time dateTime={doc.updatedAt.toISOString()}>{formatDate(doc.updatedAt, DATE_TIME)}</time>
                         </td>
                       );
                     }
                     return (
                       <td key={column.key} className={`${column.numeric ? "ed-cell-number " : ""}ed-col-${column.priority}`}>
-                        {formatValue(collection.fields[column.key], record[column.key])}
+                        {formatValue(ctx.i18n, collection.fields[column.key], record[column.key])}
                       </td>
                     );
                   })}
@@ -288,18 +291,18 @@ export async function CollectionList({ ctx, user, collection, query }: Props) {
       )}
 
       {result.totalPages > 1 ? (
-        <nav className="ed-pagination" aria-label="Seiten">
-          <span>{`Seite ${String(result.page)} von ${String(result.totalPages)}`}</span>
+        <nav className="ed-pagination" aria-label={t("common.pages")}>
+          <span>{t("common.pageOf", { page: result.page, total: result.totalPages })}</span>
           <span className="ed-pagination__links">
             {result.hasPrevPage ? (
               <a className="ed-button" href={href({ page: String(result.page - 1) })} rel="prev">
                 <ChevronLeft className="ed-icon" aria-hidden />
-                Zurück
+                {t("list.prev")}
               </a>
             ) : null}
             {result.hasNextPage ? (
               <a className="ed-button" href={href({ page: String(result.page + 1) })} rel="next">
-                Weiter
+                {t("list.next")}
                 <ChevronRight className="ed-icon" aria-hidden />
               </a>
             ) : null}

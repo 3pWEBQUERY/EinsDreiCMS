@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { localizedText, translateMessage, uiLocaleFromHeader } from "../src/index.js";
+import { clientFields, field, localizedText, translateMessage, uiLocaleFromHeader } from "../src/index.js";
 
 const SRC = path.resolve(import.meta.dirname, "../src");
 /** Aus Teilen zusammengesetzt; jede mögliche Fassung steht einzeln in der Tabelle (siehe Test unten). */
@@ -79,5 +79,11 @@ describe("Oberfläche auf Deutsch und Englisch", () => {
     expect(localizedText({ de: "Titel", en: "Title" }, "en")).toBe("Title");
     expect(localizedText({ de: "Titel" }, "en")).toBe("Titel");
     expect(localizedText("Titel", "en")).toBe("Titel");
+    // Ein Feld, das «label» heisst, bleibt ein Feld.
+    const fields = clientFields(
+      { action: field.group({ label: { de: "Aktion", en: "Action" }, fields: { label: field.text({ label: { de: "Beschriftung", en: "Label" } }) } }) },
+      "en",
+    );
+    expect(fields).toEqual({ action: { type: "group", label: "Action", fields: { label: { type: "text", label: "Label" } } } });
   });
 });

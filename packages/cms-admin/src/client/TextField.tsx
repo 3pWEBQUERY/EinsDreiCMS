@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useId, useState, type InputHTMLAttributes, type Ref } from "react";
+import { useAdminT } from "./i18n.js";
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   label: string;
@@ -14,6 +15,7 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 
 /** Eingabefeld mit Beschriftung, Hinweis und Fehler am Feld (verbunden über aria-describedby). */
 export function TextField({ label, hint, error, revealable, type, ref, ...input }: TextFieldProps) {
+  const t = useAdminT();
   const id = useId();
   const [revealed, setRevealed] = useState(false);
   const hintId = hint ? `${id}-hint` : undefined;
@@ -42,8 +44,8 @@ export function TextField({ label, hint, error, revealable, type, ref, ...input 
               setRevealed((value) => !value);
             }}
             aria-pressed={revealed}
-            aria-label={revealed ? "Passwort verbergen" : "Passwort anzeigen"}
-            title={revealed ? "Passwort verbergen" : "Passwort anzeigen"}
+            aria-label={revealed ? t("field.hidePassword") : t("field.showPassword")}
+            title={revealed ? t("field.hidePassword") : t("field.showPassword")}
           >
             {revealed ? <EyeOff className="ed-icon" aria-hidden /> : <Eye className="ed-icon" aria-hidden />}
           </button>

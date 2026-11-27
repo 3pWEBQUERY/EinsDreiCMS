@@ -5,14 +5,17 @@
  *   app/(admin)/layout.tsx                  →  <AdminDocument>{children}</AdminDocument>
  *   app/(admin)/admin/[[...path]]/page.tsx  →  export default admin.Page
  */
-import { ADMIN_ROLE, PASSWORD_MIN_LENGTH, hasRole, type AuthUser, type CollectionApi, type Fields } from "@einsdrei/cms";
+import { ADMIN_ROLE, PASSWORD_MIN_LENGTH, hasRole, localizedText, type AuthUser, type CollectionApi, type Fields } from "@einsdrei/cms";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AdminI18nProvider } from "./client/i18n.js";
 import { InvitationForm } from "./client/InvitationForm.js";
 import { LoginForm } from "./client/LoginForm.js";
 import { ForgotPasswordForm, ResetPasswordForm } from "./client/PasswordForms.js";
 import type { AdminContext, AdminOptions, AnyCms } from "./context.js";
+import { adminI18n } from "./i18n.js";
+import { browserLocale, registerAdminCms, requestLocale } from "./server/locale.js";
 import { readSession, safeNext } from "./server/session.js";
 import { AccountPage } from "./views/AccountPage.js";
 import { AuthCard } from "./views/AuthCard.js";
@@ -29,10 +32,15 @@ interface PageProps {
   searchParams: Promise<Query>;
 }
 
-/** HTML-Gerüst des Verwaltungsbereichs (eigenes Root-Layout, getrennt von der öffentlichen Seite). */
-export function AdminDocument({ children }: { children: ReactNode }) {
+/**
+ * HTML-Gerüst des Verwaltungsbereichs (eigenes Root-Layout, getrennt von der öffentlichen Seite).
+ * `lang` folgt der Sprache der Verwaltung: gewählte Sprache der angemeldeten Person, sonst Browser.
+ * Ohne `cms` gilt das CMS, das `createAdmin` angemeldet hat.
+ */
+export async function AdminDocument({ children, cms }: { children: ReactNode; cms?: AnyCms }) {
+  const { htmlLang } = adminI18n(await requestLocale(cms));
   return (
-    <html lang="de-CH">
+    <html lang={htmlLang}>
       <body className="ed-body">{children}</body>
     </html>
   );
@@ -41,17 +49,19 @@ export function AdminDocument({ children }: { children: ReactNode }) {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
-  const ctx: AdminContext = {
+  registerAdminCms(cms);
+  const base = {
     cms,
     basePath: (options.basePath ?? "/admin").replace(/\/+$/, ""),
     apiPath: (options.apiPath ?? "/api/v1").replace(/\/+$/, ""),
     siteName: cms.auth.siteName,
   };
-  const loginHref = `${ctx.basePath}/anmelden`;
+  const loginHref = `${base.basePath}/anmelden`;
 
   const canUseAdmin = (user: AuthUser) => cms.auth.roles[user.role]?.adminPanel === true;
 
-  async function contentSections(user: AuthUser, current: { collection?: string; global?: string }): Promise<PanelSection[]> {
+  async function contentSections(ctx: AdminContext, user: AuthUser, current: { collection?: string; global?: string }): Promise<PanelSection[]> {
+    const { t, locale } = ctx.i18n;
     const scoped = cms.as(user).collections as Record<string, CollectionApi<Fields>>;
     const permissions = cms.permissions(user);
     const collections = [];
@@ -64,7 +74,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       }
       collections.push({
         href: `${ctx.basePath}/inhalte/${collection.slug}`,
-        label: collection.labels?.plural ?? collection.slug,
+        label: localizedText(collection.labels?.plural, locale) ?? collection.slug,
         count,
         current: collection.slug === current.collection,
       });
@@ -73,49 +83,55 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       .filter((global) => permissions[global.slug]?.read === true)
       .map((global) => ({
         href: `${ctx.basePath}/einzeleintraege/${global.slug}`,
-        label: global.label ?? global.slug,
+        label: localizedText(global.label, locale) ?? global.slug,
         current: global.slug === current.global,
       }));
-    const sections: PanelSection[] = [{ title: "Inhaltstypen", entries: collections }];
+    const sections: PanelSection[] = [{ title: t("panel.contentTypes"), entries: collections }];
     if (globals.length > 0) {
-      sections.push({ title: "Einzeleinträge", entries: globals });
+      sections.push({ title: t("panel.globals"), entries: globals });
     }
     return sections;
   }
 
-  async function userSections(user: AuthUser, current: "list" | "events" | null): Promise<PanelSection[]> {
+  async function userSections(ctx: AdminContext, user: AuthUser, current: "list" | "events" | null): Promise<PanelSection[]> {
+    const { t } = ctx.i18n;
     const users = await cms.auth.listUsers(user);
     return [
       {
-        title: "Benutzer",
+        title: t("shell.users"),
         entries: [
-          { href: `${ctx.basePath}/benutzer`, label: "Alle Benutzer", count: users.length, current: current === "list" },
-          { href: `${ctx.basePath}/benutzer/protokoll`, label: "Anmeldeprotokoll", current: current === "events" },
+          { href: `${ctx.basePath}/benutzer`, label: t("panel.allUsers"), count: users.length, current: current === "list" },
+          { href: `${ctx.basePath}/benutzer/protokoll`, label: t("panel.loginLog"), current: current === "events" },
         ],
       },
     ];
   }
 
-  const accountSections: PanelSection[] = [
-    {
-      title: "Mein Konto",
-      entries: [
-        { href: "#ed-profile", label: "Profil", current: false },
-        { href: "#ed-password", label: "Passwort", current: false },
-        { href: "#ed-2fa", label: "Zwei-Faktor-Anmeldung", current: false },
-        { href: "#ed-tokens", label: "Zugriffstoken", current: false },
-      ],
-    },
-  ];
+  function accountSections(ctx: AdminContext): PanelSection[] {
+    const { t } = ctx.i18n;
+    return [
+      {
+        title: t("shell.account"),
+        entries: [
+          { href: "#ed-profile", label: t("panel.profile"), current: false },
+          { href: "#ed-language", label: t("language.title"), current: false },
+          { href: "#ed-password", label: t("panel.password"), current: false },
+          { href: "#ed-2fa", label: t("panel.twoFactor"), current: false },
+          { href: "#ed-tokens", label: t("panel.tokens"), current: false },
+        ],
+      },
+    ];
+  }
 
-  function publicPage(section: string | undefined, rest: string[], query: Query, signedIn: boolean): ReactNode | undefined {
+  function publicPage(ctx: AdminContext, section: string | undefined, rest: string[], query: Query, signedIn: boolean): ReactNode | undefined {
     if (rest.length > 0) {
       return undefined;
     }
+    const { t } = ctx.i18n;
     const token = typeof query.token === "string" ? query.token : "";
     const brokenLink = (
       <p className="ed-alert" role="alert">
-        Der Link ist unvollständig. Bitte den Link aus der E-Mail vollständig öffnen.
+        {t("auth.brokenLink")}
       </p>
     );
     switch (section) {
@@ -125,29 +141,29 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
           redirect(next);
         }
         return (
-          <AuthCard siteName={ctx.siteName} title="Anmelden">
+          <AuthCard siteName={ctx.siteName} title={t("auth.loginTitle")}>
             <LoginForm apiPath={ctx.apiPath} next={next} />
             <a className="ed-link" href={`${ctx.basePath}/passwort-vergessen`}>
-              Passwort vergessen?
+              {t("auth.forgotLink")}
             </a>
           </AuthCard>
         );
       }
       case "einladung":
         return (
-          <AuthCard siteName={ctx.siteName} title="Einladung annehmen" text={token ? "Lege dein Passwort fest. Danach bist du angemeldet." : undefined}>
+          <AuthCard siteName={ctx.siteName} title={t("auth.invitationTitle")} text={token ? t("auth.invitationText") : undefined}>
             {token ? <InvitationForm apiPath={ctx.apiPath} basePath={ctx.basePath} token={token} minLength={PASSWORD_MIN_LENGTH} /> : brokenLink}
           </AuthCard>
         );
       case "passwort-vergessen":
         return (
-          <AuthCard siteName={ctx.siteName} title="Passwort vergessen" text="Gib deine E-Mail-Adresse ein. Du erhältst einen Link, um ein neues Passwort festzulegen.">
+          <AuthCard siteName={ctx.siteName} title={t("auth.forgotTitle")} text={t("auth.forgotText")}>
             <ForgotPasswordForm apiPath={ctx.apiPath} loginHref={loginHref} />
           </AuthCard>
         );
       case "passwort-zuruecksetzen":
         return (
-          <AuthCard siteName={ctx.siteName} title="Neues Passwort festlegen">
+          <AuthCard siteName={ctx.siteName} title={t("auth.resetTitle")}>
             {token ? <ResetPasswordForm apiPath={ctx.apiPath} loginHref={loginHref} token={token} minLength={PASSWORD_MIN_LENGTH} /> : brokenLink}
           </AuthCard>
         );
@@ -159,23 +175,35 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
   async function Page({ params, searchParams }: PageProps) {
     const { path = [] } = await params;
     const query = await searchParams;
-    const [section, ...rest] = path;
     const session = await readSession(cms);
+    // Angemeldet: gewählte Sprache, sonst (und vor der Anmeldung) die des Browsers.
+    const locale = session?.user.uiLocale ?? (await browserLocale());
+    const ctx: AdminContext = { ...base, i18n: adminI18n(locale) };
+    return (
+      <AdminI18nProvider locale={locale} documentLang>
+        {await render(ctx, path, query, session?.user ?? null)}
+      </AdminI18nProvider>
+    );
+  }
 
-    const open = publicPage(section, rest, query, session !== null);
+  async function render(ctx: AdminContext, path: string[], query: Query, signedInUser: AuthUser | null): Promise<ReactNode> {
+    const { t } = ctx.i18n;
+    const [section, ...rest] = path;
+
+    const open = publicPage(ctx, section, rest, query, signedInUser !== null);
     if (open !== undefined) {
       return open;
     }
 
-    if (!session) {
+    if (!signedInUser) {
       const current = [ctx.basePath, ...path].join("/");
       redirect(`${loginHref}?weiter=${encodeURIComponent(current)}`);
     }
-    const user = session.user;
+    const user = signedInUser;
     if (!canUseAdmin(user)) {
       return (
-        <AuthCard siteName={ctx.siteName} title="Kein Zugang" text="Dein Konto hat keinen Zugang zum Verwaltungsbereich.">
-          <p className="ed-auth__text">Wende dich an eine Person mit der Rolle Administrator.</p>
+        <AuthCard siteName={ctx.siteName} title={t("auth.noAccessTitle")} text={t("auth.noAccessText")}>
+          <p className="ed-auth__text">{t("auth.noAccessContact")}</p>
         </AuthCard>
       );
     }
@@ -184,14 +212,14 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
     if (!section || section === "inhalte") {
       const [slug, id] = rest;
       if (!slug) {
-        const [firstEntry] = (await contentSections(user, {})).flatMap((item) => item.entries);
+        const [firstEntry] = (await contentSections(ctx, user, {})).flatMap((item) => item.entries);
         if (firstEntry) {
           redirect(firstEntry.href);
         }
         return (
-          <Shell ctx={ctx} user={user} area="content" panelTitle="Inhalte" sections={[]}>
-            <h1 className="ed-page-title">Inhalte</h1>
-            <p className="ed-auth__text">Es gibt keine Inhaltstypen, die du lesen darfst.</p>
+          <Shell ctx={ctx} user={user} area="content" panelTitle={t("shell.content")} sections={[]}>
+            <h1 className="ed-page-title">{t("shell.content")}</h1>
+            <p className="ed-auth__text">{t("content.none")}</p>
           </Shell>
         );
       }
@@ -199,12 +227,12 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       if (!collection || rest.length > 2 || (id !== undefined && id !== "neu" && !UUID.test(id))) {
         notFound();
       }
-      const sections = await contentSections(user, { collection: collection.slug });
+      const sections = await contentSections(ctx, user, { collection: collection.slug });
       if (!sections[0]?.entries.some((entry) => entry.current)) {
         notFound();
       }
       return (
-        <Shell ctx={ctx} user={user} area="content" panelTitle="Inhalte" sections={sections}>
+        <Shell ctx={ctx} user={user} area="content" panelTitle={t("shell.content")} sections={sections}>
           {id === undefined ? (
             <CollectionList ctx={ctx} user={user} collection={collection} query={query} />
           ) : (
@@ -220,7 +248,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
         notFound();
       }
       return (
-        <Shell ctx={ctx} user={user} area="content" panelTitle="Inhalte" sections={await contentSections(user, { global: global.slug })}>
+        <Shell ctx={ctx} user={user} area="content" panelTitle={t("shell.content")} sections={await contentSections(ctx, user, { global: global.slug })}>
           <GlobalEntryPage ctx={ctx} user={user} global={global} query={query} />
         </Shell>
       );
@@ -233,7 +261,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       }
       const [mediaId] = rest;
       return (
-        <Shell ctx={ctx} user={user} area="media" panelTitle="Medien" sections={await mediaSections(ctx, user, mediaId ? "" : folderFromQuery(query))}>
+        <Shell ctx={ctx} user={user} area="media" panelTitle={t("shell.media")} sections={await mediaSections(ctx, user, mediaId ? "" : folderFromQuery(query))}>
           {mediaId ? <MediaDetailPage ctx={ctx} user={user} id={mediaId} query={query} /> : <MediaListPage ctx={ctx} user={user} query={query} />}
         </Shell>
       );
@@ -250,7 +278,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       }
       const current = sub === undefined || sub === "einladen" || UUID.test(sub) ? "list" : "events";
       return (
-        <Shell ctx={ctx} user={user} area="users" panelTitle="Benutzer" sections={await userSections(user, current)}>
+        <Shell ctx={ctx} user={user} area="users" panelTitle={t("shell.users")} sections={await userSections(ctx, user, current)}>
           {sub === undefined ? (
             <UsersListPage ctx={ctx} user={user} query={query} />
           ) : sub === "einladen" ? (
@@ -266,7 +294,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
 
     if (section === "konto" && rest.length === 0) {
       return (
-        <Shell ctx={ctx} user={user} area="account" panelTitle="Mein Konto" sections={accountSections}>
+        <Shell ctx={ctx} user={user} area="account" panelTitle={t("shell.account")} sections={accountSections(ctx)}>
           <AccountPage ctx={ctx} user={user} />
         </Shell>
       );
@@ -278,26 +306,29 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
   async function generateMetadata({ params }: Pick<PageProps, "params">): Promise<Metadata> {
     const { path = [] } = await params;
     const [section, slug, id] = path;
+    const locale = await requestLocale(cms);
+    const { t } = adminI18n(locale);
     const titles: Record<string, string> = {
-      anmelden: "Anmelden",
-      einladung: "Einladung annehmen",
-      "passwort-vergessen": "Passwort vergessen",
-      "passwort-zuruecksetzen": "Neues Passwort",
-      benutzer: slug === "protokoll" ? "Anmeldeprotokoll" : slug === "einladen" ? "Person einladen" : "Benutzer",
-      konto: "Mein Konto",
-      medien: slug ? "Bild bearbeiten" : "Mediathek",
+      anmelden: t("auth.loginTitle"),
+      einladung: t("auth.invitationTitle"),
+      "passwort-vergessen": t("auth.forgotTitle"),
+      "passwort-zuruecksetzen": t("meta.newPassword"),
+      benutzer: slug === "protokoll" ? t("panel.loginLog") : slug === "einladen" ? t("users.invite") : t("shell.users"),
+      konto: t("shell.account"),
+      medien: slug ? t("meta.editImage") : t("media.library"),
     };
-    let title = titles[section ?? ""] ?? "Verwaltung";
+    let title = titles[section ?? ""] ?? t("meta.admin");
     if (section === "inhalte" || section === undefined) {
       const collection = cms.config.collections.find((candidate) => candidate.slug === slug);
       if (collection) {
-        title = id === "neu" ? `${collection.labels?.singular ?? "Eintrag"} anlegen` : id ? (collection.labels?.singular ?? "Eintrag") : (collection.labels?.plural ?? collection.slug);
+        const singular = localizedText(collection.labels?.singular, locale) ?? t("common.entry");
+        title = id === "neu" ? t("common.create", { noun: singular }) : id ? singular : (localizedText(collection.labels?.plural, locale) ?? collection.slug);
       }
     } else if (section === "einzeleintraege") {
       const global = cms.config.globals.find((candidate) => candidate.slug === slug);
-      title = global?.label ?? global?.slug ?? title;
+      title = localizedText(global?.label, locale) ?? global?.slug ?? title;
     }
-    return { title: `${title} – ${ctx.siteName}`, robots: { index: false, follow: false } };
+    return { title: `${title} – ${base.siteName}`, robots: { index: false, follow: false } };
   }
 
   return { Page, generateMetadata, hasRole };

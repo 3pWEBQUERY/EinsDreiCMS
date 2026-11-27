@@ -2,6 +2,7 @@
 
 import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
+import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
 
 interface Props {
@@ -18,6 +19,7 @@ type Step = { kind: "password" } | { kind: "twoFactor"; challenge: string };
 
 /** Anmeldung mit E-Mail und Passwort, bei Bedarf mit zweitem Schritt (Code aus der Authenticator-App). */
 export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
+  const t = useAdminT();
   const [step, setStep] = useState<Step>({ kind: "password" });
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
@@ -57,7 +59,8 @@ export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
         if (result.status === 401) {
           setStep({ kind: "password" });
         }
-        fail(result.message === "Ungültige Eingabe" ? "Der Code ist ungültig." : result.message, result.issues);
+        // Allgemeine Meldung «Ungültige Eingabe» durch eine verständliche ersetzen.
+        fail(result.code === "validation" ? t("login.invalidCode") : result.message, result.issues);
         return;
       }
     }
@@ -79,7 +82,7 @@ export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
       {step.kind === "password" ? (
         <>
           <TextField
-            label="E-Mail"
+            label={t("common.email")}
             name="email"
             type="email"
             autoComplete="username"
@@ -88,13 +91,13 @@ export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
             defaultValue={email}
             error={issueFor(issues, "email")}
           />
-          <TextField label="Passwort" name="password" type="password" autoComplete="current-password" required revealable />
+          <TextField label={t("common.password")} name="password" type="password" autoComplete="current-password" required revealable />
         </>
       ) : (
         <TextField
           key="code"
-          label="Code aus der Authenticator-App"
-          hint="6 Ziffern. Ohne Telefon: einen Wiederherstellungscode eingeben."
+          label={t("login.code")}
+          hint={t("login.codeHint")}
           name="code"
           inputMode="text"
           autoComplete="one-time-code"
@@ -104,7 +107,7 @@ export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
         />
       )}
       <button className="ed-button ed-button--primary ed-button--block" type="submit" disabled={pending}>
-        {pending ? "Wird geprüft …" : step.kind === "password" ? "Anmelden" : "Bestätigen"}
+        {pending ? t("common.checking") : step.kind === "password" ? t("login.submit") : t("login.confirm")}
       </button>
     </form>
   );

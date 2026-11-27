@@ -41,27 +41,28 @@ function initials(user: AuthUser): string {
 
 /** Rahmen des Verwaltungsbereichs: Kopfleiste, Icon-Leiste, Seitenpanel, Arbeitsfläche. */
 export function Shell({ ctx, user, area, panelTitle, sections, children }: ShellProps) {
+  const { t } = ctx.i18n;
   const panelId = "ed-panel";
   return (
     <div className="ed-app" data-panel="auto">
       <a className="ed-skip-link" href="#ed-main">
-        Zum Inhalt springen
+        {t("shell.skip")}
       </a>
       <header className="ed-header">
         <span className="ed-header__project">{ctx.siteName}</span>
-        <nav aria-label="Hauptbereiche">
+        <nav aria-label={t("shell.mainNav")}>
           <ul className="ed-nav">
             <li>
               <a className="ed-nav__link" href={`${ctx.basePath}/inhalte`} aria-current={areaCurrent(area, "content")}>
                 <FileText className="ed-icon" aria-hidden />
-                <span className="ed-nav__label">Inhalte</span>
+                <span className="ed-nav__label">{t("shell.content")}</span>
               </a>
             </li>
             {ctx.cms.mediaPermissions(user).read ? (
               <li>
                 <a className="ed-nav__link" href={`${ctx.basePath}/medien`} aria-current={areaCurrent(area, "media")}>
                   <ImageIcon className="ed-icon" aria-hidden />
-                  <span className="ed-nav__label">Medien</span>
+                  <span className="ed-nav__label">{t("shell.media")}</span>
                 </a>
               </li>
             ) : null}
@@ -69,19 +70,19 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
               <li>
                 <a className="ed-nav__link" href={`${ctx.basePath}/benutzer`} aria-current={areaCurrent(area, "users")}>
                   <Users className="ed-icon" aria-hidden />
-                  <span className="ed-nav__label">Benutzer</span>
+                  <span className="ed-nav__label">{t("shell.users")}</span>
                 </a>
               </li>
             ) : null}
           </ul>
         </nav>
         <div className="ed-header__end">
-          <a className="ed-user" href={`${ctx.basePath}/konto`} aria-current={areaCurrent(area, "account")} title="Mein Konto">
+          <a className="ed-user" href={`${ctx.basePath}/konto`} aria-current={areaCurrent(area, "account")} title={t("shell.account")}>
             <span className="ed-avatar" aria-hidden>
               {initials(user)}
             </span>
             <span className="ed-user__name">{user.name ?? user.email}</span>
-            <span className="ed-sr-only">, Mein Konto</span>
+            <span className="ed-sr-only">{`, ${t("shell.account")}`}</span>
           </a>
           <LogoutButton apiPath={ctx.apiPath} loginPath={`${ctx.basePath}/anmelden`} />
         </div>
@@ -94,7 +95,7 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
       <nav className="ed-panel" id={panelId} aria-label={panelTitle}>
         <div className="ed-panel__head">
           <h2 className="ed-panel__title">{panelTitle}</h2>
-          <PanelToggleClose controls={panelId} />
+          <PanelToggleClose controls={panelId} label={t("shell.closePanel")} />
         </div>
         {sections.map((section) => (
           <div key={section.title}>
@@ -107,7 +108,7 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
                     {entry.count === undefined ? null : (
                       <span className="ed-panel__count">
                         {entry.count}
-                        <span className="ed-sr-only"> Einträge</span>
+                        <span className="ed-sr-only">{` ${t("shell.entries")}`}</span>
                       </span>
                     )}
                   </a>
@@ -124,9 +125,9 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
   );
 }
 
-function PanelToggleClose({ controls }: { controls: string }) {
+function PanelToggleClose({ controls, label }: { controls: string; label: string }) {
   return (
-    <PanelToggle label="Panel schliessen" controls={controls} variant="close">
+    <PanelToggle label={label} controls={controls} variant="close">
       <X className="ed-icon" aria-hidden />
     </PanelToggle>
   );

@@ -5,6 +5,7 @@ import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tip
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, Heading3, Italic, Link2, List, ListOrdered, Pilcrow, Quote, Redo2, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useAdminT } from "./i18n.js";
 
 interface Props {
   id: string;
@@ -20,6 +21,7 @@ const EMPTY: RichTextDocument = { type: "doc", content: [{ type: "paragraph" }] 
 
 /** Rich-Text-Feld mit Tiptap. Gespeichert wird strukturiertes JSON, kein HTML. */
 export function RichTextEditor({ id, labelId, describedBy, value, readOnly, invalid, onChange }: Props) {
+  const t = useAdminT();
   const editor = useEditor({
     immediatelyRender: false,
     editable: !readOnly,
@@ -88,21 +90,21 @@ export function RichTextEditor({ id, labelId, describedBy, value, readOnly, inva
   return (
     <div className={`ed-richtext${invalid ? " ed-richtext--invalid" : ""}`}>
       {readOnly ? null : (
-        <div className="ed-richtext__toolbar" role="toolbar" aria-label="Textformat" aria-controls={id}>
-          {tool("Absatz", <Pilcrow className="ed-icon" aria-hidden />, state?.paragraph, () => chain()?.setParagraph().run())}
-          {tool("Überschrift", <Heading2 className="ed-icon" aria-hidden />, state?.h2, () => chain()?.toggleHeading({ level: 2 }).run())}
-          {tool("Zwischentitel", <Heading3 className="ed-icon" aria-hidden />, state?.h3, () => chain()?.toggleHeading({ level: 3 }).run())}
-          {tool("Fett", <Bold className="ed-icon" aria-hidden />, state?.bold, () => chain()?.toggleBold().run())}
-          {tool("Kursiv", <Italic className="ed-icon" aria-hidden />, state?.italic, () => chain()?.toggleItalic().run())}
-          {tool("Aufzählung", <List className="ed-icon" aria-hidden />, state?.bullet, () => chain()?.toggleBulletList().run())}
-          {tool("Nummerierte Liste", <ListOrdered className="ed-icon" aria-hidden />, state?.ordered, () => chain()?.toggleOrderedList().run())}
-          {tool("Zitat", <Quote className="ed-icon" aria-hidden />, state?.quote, () => chain()?.toggleBlockquote().run())}
-          {tool("Link", <Link2 className="ed-icon" aria-hidden />, state?.link, () => {
+        <div className="ed-richtext__toolbar" role="toolbar" aria-label={t("rich.toolbar")} aria-controls={id}>
+          {tool(t("rich.paragraph"), <Pilcrow className="ed-icon" aria-hidden />, state?.paragraph, () => chain()?.setParagraph().run())}
+          {tool(t("rich.heading"), <Heading2 className="ed-icon" aria-hidden />, state?.h2, () => chain()?.toggleHeading({ level: 2 }).run())}
+          {tool(t("rich.subheading"), <Heading3 className="ed-icon" aria-hidden />, state?.h3, () => chain()?.toggleHeading({ level: 3 }).run())}
+          {tool(t("rich.bold"), <Bold className="ed-icon" aria-hidden />, state?.bold, () => chain()?.toggleBold().run())}
+          {tool(t("rich.italic"), <Italic className="ed-icon" aria-hidden />, state?.italic, () => chain()?.toggleItalic().run())}
+          {tool(t("rich.bullet"), <List className="ed-icon" aria-hidden />, state?.bullet, () => chain()?.toggleBulletList().run())}
+          {tool(t("rich.ordered"), <ListOrdered className="ed-icon" aria-hidden />, state?.ordered, () => chain()?.toggleOrderedList().run())}
+          {tool(t("rich.quote"), <Quote className="ed-icon" aria-hidden />, state?.quote, () => chain()?.toggleBlockquote().run())}
+          {tool(t("rich.link"), <Link2 className="ed-icon" aria-hidden />, state?.link, () => {
             if (!editor) {
               return;
             }
             const previous = (editor.getAttributes("link") as { href?: string }).href ?? "https://";
-            const href = window.prompt("Adresse des Links (leer lassen, um den Link zu entfernen)", previous);
+            const href = window.prompt(t("rich.linkPrompt"), previous);
             if (href === null) {
               return;
             }
@@ -113,8 +115,8 @@ export function RichTextEditor({ id, labelId, describedBy, value, readOnly, inva
             }
           })}
           <span className="ed-richtext__separator" aria-hidden />
-          {tool("Rückgängig", <Undo2 className="ed-icon" aria-hidden />, undefined, () => chain()?.undo().run(), !state?.canUndo)}
-          {tool("Wiederholen", <Redo2 className="ed-icon" aria-hidden />, undefined, () => chain()?.redo().run(), !state?.canRedo)}
+          {tool(t("rich.undo"), <Undo2 className="ed-icon" aria-hidden />, undefined, () => chain()?.undo().run(), !state?.canUndo)}
+          {tool(t("rich.redo"), <Redo2 className="ed-icon" aria-hidden />, undefined, () => chain()?.redo().run(), !state?.canRedo)}
         </div>
       )}
       <EditorContent editor={editor} />

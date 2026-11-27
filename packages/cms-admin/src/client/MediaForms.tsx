@@ -4,11 +4,13 @@ import { FolderPlus, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiRequest, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { useAdminT } from "./i18n.js";
 import { UploadForm } from "./ImageInput.js";
 import type { MediaDto } from "./media.js";
 
 /** Hochladen in der Mediathek (aufklappbar); danach geht es zum Bild (Fokuspunkt prüfen). */
 export function LibraryUpload({ apiPath, basePath, folderId }: { apiPath: string; basePath: string; folderId: string | null }) {
+  const t = useAdminT();
   const [open, setOpen] = useState(false);
   const regionId = useId();
   return (
@@ -21,7 +23,7 @@ export function LibraryUpload({ apiPath, basePath, folderId }: { apiPath: string
         onClick={() => { setOpen(!open); }}
       >
         <Upload className="ed-icon" aria-hidden />
-        Hochladen
+        {t("upload.submit")}
       </button>
       <div id={regionId} className="ed-upload-region" hidden={!open}>
         {open ? (
@@ -39,6 +41,7 @@ export function LibraryUpload({ apiPath, basePath, folderId }: { apiPath: string
 }
 
 export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: string; parentId: string | null; listHref: string }) {
+  const t = useAdminT();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -60,7 +63,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
         }}
       >
         <FolderPlus className="ed-icon" aria-hidden />
-        {parentId ? "Unterordner anlegen" : "Ordner anlegen"}
+        {parentId ? t("folder.createSub") : t("folder.create")}
       </button>
     );
   }
@@ -71,7 +74,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
       onSubmit={(event) => {
         event.preventDefault();
         if (!name.trim()) {
-          setError("Gib dem Ordner einen Namen.");
+          setError(t("folder.nameMissing"));
           inputRef.current?.focus();
           return;
         }
@@ -89,7 +92,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
     >
       <div className="ed-field">
         <label className="ed-label" htmlFor={id}>
-          Name des Ordners
+          {t("folder.name")}
         </label>
         <input
           ref={inputRef}
@@ -112,7 +115,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
       </div>
       <div className="ed-button-row">
         <button type="submit" className="ed-button ed-button--primary" disabled={pending}>
-          {pending ? "Wird angelegt …" : "Anlegen"}
+          {pending ? t("folder.creating") : t("folder.createSubmit")}
         </button>
         <button
           type="button"
@@ -124,7 +127,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
             requestAnimationFrame(() => toggleRef.current?.focus());
           }}
         >
-          Abbrechen
+          {t("common.cancel")}
         </button>
       </div>
     </form>
@@ -132,6 +135,7 @@ export function CreateFolderForm({ apiPath, parentId, listHref }: { apiPath: str
 }
 
 export function FolderActions({ apiPath, folder, listHref }: { apiPath: string; folder: { id: string; name: string }; listHref: string }) {
+  const t = useAdminT();
   const id = useId();
   const [mode, setMode] = useState<"idle" | "rename" | "delete">("idle");
   const [name, setName] = useState(folder.name);
@@ -159,7 +163,7 @@ export function FolderActions({ apiPath, folder, listHref }: { apiPath: string; 
         >
           <div className="ed-field">
             <label className="ed-label" htmlFor={id}>
-              Neuer Name
+              {t("folder.newName")}
             </label>
             <input
               id={id}
@@ -182,27 +186,27 @@ export function FolderActions({ apiPath, folder, listHref }: { apiPath: string; 
           </div>
           <div className="ed-button-row">
             <button type="submit" className="ed-button ed-button--primary" disabled={pending}>
-              {pending ? "Wird gespeichert …" : "Umbenennen"}
+              {pending ? t("common.saving") : t("folder.renameSubmit")}
             </button>
             <button type="button" className="ed-button" onClick={() => { setMode("idle"); }}>
-              Abbrechen
+              {t("common.cancel")}
             </button>
           </div>
         </form>
       ) : (
         <div className="ed-button-row">
           <button type="button" className="ed-button ed-button--ghost" onClick={() => { setMode("rename"); }}>
-            Ordner umbenennen
+            {t("folder.rename")}
           </button>
           <button type="button" className="ed-button ed-button--ghost" onClick={() => { setMode("delete"); }}>
-            Ordner löschen
+            {t("folder.delete")}
           </button>
         </div>
       )}
       <ConfirmDialog
         open={mode === "delete"}
-        title={`Ordner «${folder.name}» löschen?`}
-        confirmLabel="Ordner löschen"
+        title={t("folder.deleteTitle", { name: folder.name })}
+        confirmLabel={t("folder.delete")}
         danger
         pending={pending}
         onConfirm={() => {
@@ -219,7 +223,7 @@ export function FolderActions({ apiPath, folder, listHref }: { apiPath: string; 
         }}
         onCancel={() => { setMode("idle"); }}
       >
-        <p>Unterordner werden mitgelöscht. Die Bilder bleiben in der Mediathek erhalten, nur ohne Ordner.</p>
+        <p>{t("folder.deleteText")}</p>
       </ConfirmDialog>
     </div>
   );
@@ -238,13 +242,14 @@ interface DetailProps {
 
 /** Bild bearbeiten: Alternativtext, Name, Ordner und Fokuspunkt. */
 export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, canDelete, usageCount, uploaded }: DetailProps) {
+  const t = useAdminT();
   const formId = useId();
   const initial = { alt: item.alt, filename: item.filename, folderId: item.folderId ?? "", focalPoint: item.focalPoint };
   const [values, setValues] = useState(initial);
   const [saved, setSaved] = useState(JSON.stringify(initial));
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(
-    uploaded ? { kind: "success", text: "Hochgeladen. Prüfe den Fokuspunkt: Er bestimmt, welcher Teil beim Zuschneiden sichtbar bleibt." } : null,
+    uploaded ? { kind: "success", text: t("media.uploaded") } : null,
   );
   const [pending, setPending] = useState<"save" | "delete" | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -281,7 +286,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
           setPending(null);
           if (!result.ok) {
             setIssues(result.issues);
-            setMessage({ kind: "error", text: result.issues.length > 0 ? "Bitte die markierten Felder prüfen." : result.message });
+            setMessage({ kind: "error", text: result.issues.length > 0 ? t("common.checkMarkedFields") : result.message });
             if (result.issues[0]) {
               document.getElementById(`${formId}-${result.issues[0].path}`)?.focus();
             }
@@ -289,7 +294,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
           }
           setIssues([]);
           setSaved(JSON.stringify(values));
-          setMessage({ kind: "success", text: "Gespeichert." });
+          setMessage({ kind: "success", text: t("common.saved") });
         });
       }}
     >
@@ -305,7 +310,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
       />
       <div className="ed-fields">
         <div role="status" aria-live="polite" className="ed-editor__state">
-          {dirty ? <span className="ed-dirty">Ungespeicherte Änderungen</span> : null}
+          {dirty ? <span className="ed-dirty">{t("common.unsavedChanges")}</span> : null}
           {message?.kind === "success" ? <span className="ed-saved">{message.text}</span> : null}
         </div>
         {message?.kind === "error" ? (
@@ -315,10 +320,10 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
         ) : null}
         <div className="ed-field">
           <label className="ed-label" htmlFor={`${formId}-alt`}>
-            Alternativtext
+            {t("upload.alt")}
           </label>
           <p className="ed-hint" id={`${formId}-alt-hint`}>
-            Beschreibe, was auf dem Bild zu sehen ist – für Menschen, die es nicht sehen können.
+            {t("upload.altHint")}
           </p>
           <textarea
             id={`${formId}-alt`}
@@ -339,7 +344,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
         </div>
         <div className="ed-field">
           <label className="ed-label" htmlFor={`${formId}-filename`}>
-            Dateiname
+            {t("media.filename")}
           </label>
           <input
             id={`${formId}-filename`}
@@ -354,7 +359,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
         </div>
         <div className="ed-field ed-field--narrow">
           <label className="ed-label" htmlFor={`${formId}-folderId`}>
-            Ordner <span className="ed-label__suffix">(optional)</span>
+            {t("media.folder")} <span className="ed-label__suffix">{t("common.optional")}</span>
           </label>
           <select
             id={`${formId}-folderId`}
@@ -363,7 +368,7 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
             value={values.folderId}
             onChange={(event) => { setValues({ ...values, folderId: event.target.value }); }}
           >
-            <option value="">Ohne Ordner</option>
+            <option value="">{t("media.noFolder")}</option>
             {folders.map((folder) => (
               <option key={folder.id} value={folder.id}>
                 {folder.label}
@@ -374,20 +379,20 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
         <div className="ed-button-row">
           {canUpdate ? (
             <button type="submit" className="ed-button ed-button--primary" disabled={pending !== null}>
-              {pending === "save" ? "Wird gespeichert …" : "Speichern"}
+              {pending === "save" ? t("common.saving") : t("common.save")}
             </button>
           ) : null}
           {canDelete ? (
             <button type="button" className="ed-button ed-button--danger" onClick={() => { setConfirm(true); }} disabled={pending !== null}>
-              Bild löschen
+              {t("media.delete")}
             </button>
           ) : null}
         </div>
       </div>
       <ConfirmDialog
         open={confirm}
-        title="Bild endgültig löschen?"
-        confirmLabel="Endgültig löschen"
+        title={t("media.deleteTitle")}
+        confirmLabel={t("common.deletePermanently")}
         danger
         pending={pending === "delete"}
         onConfirm={() => {
@@ -406,10 +411,8 @@ export function MediaDetailForm({ apiPath, basePath, item, folders, canUpdate, c
         onCancel={() => { setConfirm(false); }}
       >
         <p>
-          {usageCount > 0
-            ? `Das Bild wird an ${String(usageCount)} ${usageCount === 1 ? "Stelle" : "Stellen"} verwendet. Es verschwindet dort, auch aus Entwürfen und früheren Versionen.`
-            : "Das Bild wird nirgends verwendet."}{" "}
-          Alle Bildgrössen werden aus dem Speicher gelöscht. Das lässt sich nicht rückgängig machen.
+          {usageCount > 0 ? t(usageCount === 1 ? "media.usedOne" : "media.usedMany", { n: usageCount }) : t("media.usedNowhere")}{" "}
+          {t("media.deleteText")}
         </p>
       </ConfirmDialog>
     </form>
@@ -439,11 +442,12 @@ function FocalPointPicker({
   disabled: boolean;
   onChange: (value: { x: number; y: number }) => void;
 }) {
+  const t = useAdminT();
   const percent = (number: number) => Math.round(number * 100);
   const clamp = (number: number) => Math.min(1, Math.max(0, number));
   return (
     <fieldset className="ed-fieldset ed-focal" id={id}>
-      <legend className="ed-label">Fokuspunkt</legend>
+      <legend className="ed-label">{t("focal.legend")}</legend>
       <div className="ed-focal__stage">
         <img
           className="ed-focal__image"
@@ -464,12 +468,12 @@ function FocalPointPicker({
         />
         <span className="ed-focal__marker" aria-hidden style={{ left: `${String(percent(value.x))}%`, top: `${String(percent(value.y))}%` }} />
       </div>
-      <p className="ed-hint">Klicke ins Bild oder gib die Position in Prozent ein (0 = links bzw. oben).</p>
+      <p className="ed-hint">{t("focal.hint")}</p>
       <div className="ed-focal__inputs">
         {(["x", "y"] as const).map((axis) => (
           <div className="ed-field" key={axis}>
             <label className="ed-label" htmlFor={`${id}-${axis}`}>
-              {axis === "x" ? "Waagrecht (%)" : "Senkrecht (%)"}
+              {axis === "x" ? t("focal.x") : t("focal.y")}
             </label>
             <input
               id={`${id}-${axis}`}

@@ -1,20 +1,21 @@
-import type { AuthUser, MediaFolder, MediaItem } from "@einsdrei/cms";
+import { localizedText, type AuthUser, type MediaFolder, type MediaItem } from "@einsdrei/cms";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { notFound } from "next/navigation";
 import { CreateFolderForm, FolderActions, LibraryUpload, MediaDetailForm } from "../client/MediaForms.js";
 import type { AdminContext } from "../context.js";
+import type { AdminI18n, AdminMessageKey } from "../i18n.js";
 import type { Query } from "./CollectionList.js";
 import type { PanelSection } from "./Shell.js";
 
 const PAGE_SIZE = 40;
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" });
+const DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Zurich" };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
 /** Ordner mit vollem Pfad, z. B. «Ambiente / Bar», alphabetisch. */
-export function folderLabels(folders: readonly MediaFolder[]): { id: string; label: string; depth: number }[] {
+export function folderLabels(folders: readonly MediaFolder[], i18n: AdminI18n): { id: string; label: string; depth: number }[] {
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
   const path = (folder: MediaFolder): string[] => {
     const parent = folder.parentId ? byId.get(folder.parentId) : undefined;
@@ -25,7 +26,7 @@ export function folderLabels(folders: readonly MediaFolder[]): { id: string; lab
       const parts = path(folder);
       return { id: folder.id, label: parts.join(" / "), depth: parts.length - 1 };
     })
-    .sort((a, b) => a.label.localeCompare(b.label, "de-CH"));
+    .sort((a, b) => a.label.localeCompare(b.label, i18n.intlLocale));
 }
 
 /** `current`: Ordner-ID, `null` (ohne Ordner), `ALL` (alle Bilder) oder `""` (keiner hervorgehoben). */
@@ -33,19 +34,20 @@ export async function mediaSections(ctx: AdminContext, user: AuthUser, current: 
   const media = ctx.cms.as(user).media;
   const [all, none, folders] = await Promise.all([media.find({ limit: 1 }), media.find({ limit: 1, folderId: null }), media.folders()]);
   const base = `${ctx.basePath}/medien`;
+  const { t } = ctx.i18n;
   const sections: PanelSection[] = [
     {
-      title: "Mediathek",
+      title: t("media.library"),
       entries: [
-        { href: base, label: "Alle Bilder", count: all.totalDocs, current: current === ALL },
-        { href: `${base}?ordner=ohne`, label: "Ohne Ordner", count: none.totalDocs, current: current === null },
+        { href: base, label: t("media.allImages"), count: all.totalDocs, current: current === ALL },
+        { href: `${base}?ordner=ohne`, label: t("media.noFolder"), count: none.totalDocs, current: current === null },
       ],
     },
   ];
   if (folders.length > 0) {
     sections.push({
-      title: "Ordner",
-      entries: folderLabels(folders).map((folder) => ({ href: `${base}?ordner=${folder.id}`, label: folder.label, current: current === folder.id })),
+      title: t("media.folders"),
+      entries: folderLabels(folders, ctx.i18n).map((folder) => ({ href: `${base}?ordner=${folder.id}`, label: folder.label, current: current === folder.id })),
     });
   }
   return sections;
@@ -64,6 +66,7 @@ export function folderFromQuery(query: Query): string | null {
 
 export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; user: AuthUser; query: Query }) {
   const media = ctx.cms.as(user).media;
+  const { t } = ctx.i18n;
   const permissions = ctx.cms.mediaPermissions(user);
   const folder = folderFromQuery(query);
   const search = first(query.suche)?.trim() ?? "";
@@ -92,7 +95,11 @@ export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; u
     const text = merged.toString();
     return text ? `${base}?${text}` : base;
   };
-  const title = currentFolder ? (folderLabels(folders).find((entry) => entry.id === currentFolder.id)?.label ?? currentFolder.name) : folder === null ? "Ohne Ordner" : "Alle Bilder";
+  const title = currentFolder
+    ? (folderLabels(folders, ctx.i18n).find((entry) => entry.id === currentFolder.id)?.label ?? currentFolder.name)
+    : folder === null
+      ? t("media.noFolder")
+      : t("media.allImages");
   const from = result.totalDocs === 0 ? 0 : (result.page - 1) * result.limit + 1;
   const to = Math.min(result.page * result.limit, result.totalDocs);
 
@@ -100,7 +107,7 @@ export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; u
     <>
       <div className="ed-page-head">
         <h1 className="ed-page-title">{title}</h1>
-        <p className="ed-page-meta">Mediathek</p>
+        <p className="ed-page-meta">{t("media.library")}</p>
       </div>
       {permissions.update ? (
         <div className="ed-folder-actions">
@@ -113,33 +120,33 @@ export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; u
           <form className="ed-search" role="search" action={base} method="get">
             {first(query.ordner) ? <input type="hidden" name="ordner" value={first(query.ordner)} /> : null}
             <label className="ed-sr-only" htmlFor="ed-media-search">
-              Bilder durchsuchen
+              {t("media.searchLabel")}
             </label>
             <span className="ed-input-wrap">
               <Search className="ed-icon" aria-hidden />
-              <input id="ed-media-search" className="ed-input" type="search" name="suche" defaultValue={search} placeholder="Name oder Beschreibung" />
+              <input id="ed-media-search" className="ed-input" type="search" name="suche" defaultValue={search} placeholder={t("common.searchPlaceholder")} />
             </span>
             <button type="submit" className="ed-button">
-              Suchen
+              {t("common.search")}
             </button>
           </form>
           {permissions.create ? <LibraryUpload apiPath={ctx.apiPath} basePath={ctx.basePath} folderId={currentFolder?.id ?? null} /> : null}
         </div>
       </div>
       <p className="ed-page-meta" role="status">
-        {result.totalDocs === 0 ? "Keine Bilder" : `${String(from)}–${String(to)} von ${String(result.totalDocs)} Bildern`}
+        {result.totalDocs === 0 ? t("media.none") : t("media.range", { from, to, total: result.totalDocs })}
       </p>
       {result.totalDocs === 0 ? (
         <div className="ed-empty">
           {search ? (
             <>
-              <p>{`Keine Bilder zu «${search}».`}</p>
+              <p>{t("picker.noResults", { query: search })}</p>
               <a className="ed-button" href={href({ suche: undefined, seite: undefined })}>
-                Suche zurücksetzen
+                {t("media.resetSearch")}
               </a>
             </>
           ) : (
-            <p>{permissions.create ? "Hier gibt es noch keine Bilder. Lade oben das erste hoch." : "Hier gibt es noch keine Bilder."}</p>
+            <p>{permissions.create ? t("media.emptyUpload") : t("media.empty")}</p>
           )}
         </div>
       ) : (
@@ -149,25 +156,25 @@ export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; u
               <a className="ed-media-tile" href={`${base}/${item.id}`}>
                 <img src={thumbnailOf(item)} alt={item.alt} width={item.width} height={item.height} loading="lazy" />
                 <span className="ed-media-tile__label">{item.filename}</span>
-                <span className="ed-media-tile__meta">{formatBytes(item.size)}</span>
+                <span className="ed-media-tile__meta">{formatBytes(ctx.i18n, item.size)}</span>
               </a>
             </li>
           ))}
         </ul>
       )}
       {result.totalPages > 1 ? (
-        <nav className="ed-pagination" aria-label="Seiten">
-          <span>{`Seite ${String(result.page)} von ${String(result.totalPages)}`}</span>
+        <nav className="ed-pagination" aria-label={t("common.pages")}>
+          <span>{t("common.pageOf", { page: result.page, total: result.totalPages })}</span>
           <span className="ed-pagination__links">
             {result.page > 1 ? (
               <a className="ed-button ed-button--ghost" href={href({ seite: String(result.page - 1) })}>
                 <ChevronLeft className="ed-icon" aria-hidden />
-                Vorherige Seite
+                {t("media.prevPage")}
               </a>
             ) : null}
             {result.page < result.totalPages ? (
               <a className="ed-button ed-button--ghost" href={href({ seite: String(result.page + 1) })}>
-                Nächste Seite
+                {t("media.nextPage")}
                 <ChevronRight className="ed-icon" aria-hidden />
               </a>
             ) : null}
@@ -178,11 +185,11 @@ export async function MediaListPage({ ctx, user, query }: { ctx: AdminContext; u
   );
 }
 
-function formatBytes(bytes: number): string {
+function formatBytes({ formatNumber }: AdminI18n, bytes: number): string {
   if (bytes < 1024 * 1024) {
     return `${String(Math.max(1, Math.round(bytes / 1024)))} KB`;
   }
-  return `${(bytes / 1024 / 1024).toLocaleString("de-CH", { maximumFractionDigits: 1 })} MB`;
+  return `${formatNumber(bytes / 1024 / 1024, { maximumFractionDigits: 1 })} MB`;
 }
 
 function thumbnailOf(item: MediaItem): string {
@@ -190,7 +197,7 @@ function thumbnailOf(item: MediaItem): string {
   return (webp.find((source) => source.width >= 320) ?? webp.at(-1))?.url ?? item.url;
 }
 
-const PLACE_LABELS = { current: "gespeicherter Stand", draft: "Entwurf", versions: "frühere Versionen" } as const;
+const PLACE_LABELS = { current: "place.current", draft: "place.draft", versions: "place.versions" } as const satisfies Record<string, AdminMessageKey>;
 
 export async function MediaDetailPage({ ctx, user, id, query }: { ctx: AdminContext; user: AuthUser; id: string; query: Query }) {
   const media = ctx.cms.as(user).media;
@@ -198,33 +205,34 @@ export async function MediaDetailPage({ ctx, user, id, query }: { ctx: AdminCont
   if (!item) {
     notFound();
   }
+  const { t, locale, formatDate } = ctx.i18n;
   const permissions = ctx.cms.mediaPermissions(user);
   const [usage, folders] = await Promise.all([media.usage(id), media.folders()]);
   const labels = new Map<string, string>();
   for (const collection of ctx.cms.config.collections) {
-    labels.set(collection.slug, collection.labels?.singular ?? collection.slug);
+    labels.set(collection.slug, localizedText(collection.labels?.singular, locale) ?? collection.slug);
   }
   for (const global of ctx.cms.config.globals) {
-    labels.set(global.slug, global.label ?? global.slug);
+    labels.set(global.slug, localizedText(global.label, locale) ?? global.slug);
   }
   const base = `${ctx.basePath}/medien`;
   return (
     <>
       <a className="ed-back" href={item.folderId ? `${base}?ordner=${item.folderId}` : base}>
         <ChevronLeft className="ed-icon" aria-hidden />
-        Mediathek
+        {t("media.library")}
       </a>
       <div className="ed-page-head">
         <h1 className="ed-page-title">{item.filename}</h1>
         <p className="ed-page-meta">
-          {`${String(item.width)} × ${String(item.height)} px · ${formatBytes(item.size)} · hochgeladen ${DATE_TIME.format(item.createdAt)}`}
+          {t("media.meta", { width: item.width, height: item.height, size: formatBytes(ctx.i18n, item.size), date: formatDate(item.createdAt, DATE_TIME) })}
         </p>
       </div>
       <MediaDetailForm
         apiPath={ctx.apiPath}
         basePath={ctx.basePath}
         item={JSON.parse(JSON.stringify(item)) as MediaItem & { createdAt: string }}
-        folders={folderLabels(folders)}
+        folders={folderLabels(folders, ctx.i18n)}
         canUpdate={permissions.update}
         canDelete={permissions.delete}
         usageCount={usage.length}
@@ -232,10 +240,10 @@ export async function MediaDetailPage({ ctx, user, id, query }: { ctx: AdminCont
       />
       <section className="ed-section" aria-labelledby="ed-usage-title">
         <h2 className="ed-section-heading" id="ed-usage-title">
-          Verwendung
+          {t("media.usage")}
         </h2>
         {usage.length === 0 ? (
-          <p className="ed-hint">Das Bild wird noch nirgends verwendet.</p>
+          <p className="ed-hint">{t("media.unused")}</p>
         ) : (
           <ul className="ed-usage">
             {usage.map((entry) => (
@@ -246,7 +254,7 @@ export async function MediaDetailPage({ ctx, user, id, query }: { ctx: AdminCont
                 >
                   {entry.title ?? labels.get(entry.entity) ?? entry.entity}
                 </a>
-                <span className="ed-hint">{` · ${labels.get(entry.entity) ?? entry.entity} · ${entry.places.map((place) => PLACE_LABELS[place]).join(", ")}`}</span>
+                <span className="ed-hint">{` · ${labels.get(entry.entity) ?? entry.entity} · ${entry.places.map((place) => t(PLACE_LABELS[place])).join(", ")}`}</span>
               </li>
             ))}
           </ul>
