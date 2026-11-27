@@ -1,7 +1,8 @@
 "use client";
 
 import "@einsdrei/cms-admin/styles.css";
-import "@einsdrei/cms-editor/styles.css";
+// Relativ statt über den eigenen Paketnamen: gilt aus src/ und dist/ gleich (src/ wird mit ausgeliefert).
+import "../../src/editor.css";
 import {
   AdminI18nProvider,
   ConfirmDialog,
