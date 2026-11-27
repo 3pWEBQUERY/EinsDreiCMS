@@ -8,7 +8,18 @@ import type { ReactNode } from "react";
 import { Address, OpeningHours } from "../src/site/Footer";
 import { Picture } from "../src/site/Picture";
 import { RichText } from "../src/site/RichText";
-import { getProfiles, getTestimonials, presenceLabel, telHref, type Page, type Profile, type Site } from "../src/site/data";
+import {
+  getFaqs,
+  getJobs,
+  getProfiles,
+  getServices,
+  getTestimonials,
+  presenceLabel,
+  telHref,
+  type Page,
+  type Profile,
+  type Site,
+} from "../src/site/data";
 import type { pageBlocks } from "./definitions";
 
 export type PageBlock = BlockItem<(typeof pageBlocks)[number]>;
@@ -83,7 +94,7 @@ export function ProfileCard({ profile, eager = false }: { profile: Profile; eage
         </span>
         <span className="l-card__caption">
           <span className="l-card__name">{profile.name}</span>
-          <span className="l-label l-card__status">{presenceLabel(profile)}</span>
+          {presenceLabel(profile) ? <span className="l-label l-card__status">{presenceLabel(profile)}</span> : null}
         </span>
       </a>
     </li>
@@ -214,6 +225,8 @@ async function Testimonials({ block, ctx }: { block: Of<"testimonials">; ctx: Co
 
 function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
   const { company } = ctx.site;
+  // Ohne Blocktitel direkt unter dem Seitentitel: Untertitel eine Ebene höher.
+  const Sub = block.heading ? "h3" : "h2";
   return (
     <Section className="l-visit">
       <div className="l-visit__text">
@@ -221,17 +234,17 @@ function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
         {block.text ? <p className="l-section__intro">{block.text}</p> : null}
         <div className="l-visit__grid">
           <div>
-            <h3 className="l-label">
+            <Sub className="l-label">
               <Clock className="l-icon l-icon--sm" aria-hidden />
               Öffnungszeiten
-            </h3>
+            </Sub>
             <OpeningHours hours={company.openingHours} />
           </div>
           <div>
-            <h3 className="l-label">
+            <Sub className="l-label">
               <MapPin className="l-icon l-icon--sm" aria-hidden />
               Adresse
-            </h3>
+            </Sub>
             <Address company={company} />
             {company.mapLink ? (
               <a className="l-more" href={company.mapLink} rel="noopener noreferrer">
@@ -258,11 +271,133 @@ function Visit({ block, ctx }: { block: Of<"visit">; ctx: Context }) {
   );
 }
 
-export function Blocks({ page, site }: { page: Page; site: Site }) {
+const CHF = new Intl.NumberFormat("de-CH");
+
+const PRICE_GROUPS = [
+  { key: "visit", title: "Preise im Haus", column: "Dauer" },
+  { key: "escort", title: "Escort", column: "Dauer" },
+  { key: "travel", title: "Anfahrt", column: "Distanz" },
+] as const;
+
+async function Prices({ block, ctx }: { block: Of<"prices">; ctx: Context }) {
+  const services = await getServices();
+  const included = services.filter((service) => service.category === "included");
+  const notes = ctx.site.promotions.priceNotes;
+  const notice = ctx.site.promotions.notice;
+  // Ohne eigenen Blocktitel stehen die Untertitel direkt unter dem Seitentitel (h1).
+  const Sub = block.heading ? "h3" : "h2";
+  return (
+    <Section className="l-prices">
+      <Heading text={block.heading} first={ctx.first} />
+      {notice ? <p className="l-label l-prices__notice">{notice}</p> : null}
+      <div className="l-prices__tables">
+        {PRICE_GROUPS.map((group) => {
+          const rows = services.filter((service) => service.category === group.key);
+          if (rows.length === 0) {
+            return null;
+          }
+          return (
+            <table key={group.key} className="l-table">
+              <caption>{group.title}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{group.column}</th>
+                  <th scope="col" className="l-table__price">
+                    Preis
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id}>
+                    <th scope="row">
+                      {row.name}
+                      {row.note ? <span className="l-table__note">{row.note}</span> : null}
+                    </th>
+                    <td className="l-table__price">{row.price === null ? "–" : `${CHF.format(row.price)} CHF`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })}
+      </div>
+      {included.length > 0 ? (
+        <div className="l-prices__included">
+          <Sub className="l-label">Ab 30 Minuten inklusive</Sub>
+          <ul className="l-tags">
+            {included.map((service) => (
+              <li key={service.id}>{service.name}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {notes.length > 0 ? (
+        <div className="l-prices__notes">
+          <Sub className="l-label">Gut zu wissen</Sub>
+          <ul className="l-notes">
+            {notes.map((note) => (
+              <li key={note.id}>{note.text}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Section>
+  );
+}
+
+async function Faqs({ block, ctx }: { block: Of<"faqs">; ctx: Context }) {
+  const faqs = await getFaqs();
+  if (faqs.length === 0) {
+    return null;
+  }
+  return (
+    <Section className="l-section--text l-faqs">
+      <Heading text={block.heading} first={ctx.first} />
+      <div className="l-faqs__list">
+        {faqs.map((faq) => (
+          <details key={faq.id} className="l-faq">
+            <summary className="l-faq__question">{faq.question}</summary>
+            <RichText value={faq.answer} className="l-prose l-faq__answer" />
+          </details>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
+  const jobs = await getJobs();
+  const phone = ctx.site.company.phone;
+  return (
+    <Section className="l-section--text l-jobs">
+      <Heading text={block.heading} first={ctx.first} />
+      {jobs.length === 0 ? <p className="l-empty">Zurzeit gibt es keine offenen Stellen.</p> : null}
+      {jobs.map((job) => {
+        const Title = block.heading ? "h3" : "h2";
+        return (
+          <article key={job.id} className="l-job">
+            <Title className="l-job__title">{job.title}</Title>
+            <RichText value={job.body} headingOffset={block.heading ? 1 : 0} />
+          </article>
+        );
+      })}
+      {phone ? (
+        <a className="l-button l-button--primary" href={telHref(phone)}>
+          <Phone className="l-icon" aria-hidden />
+          {`Anrufen ${phone}`}
+        </a>
+      ) : null}
+    </Section>
+  );
+}
+
+export function Blocks({ page, site, hasTitle = false }: { page: Page; site: Site; hasTitle?: boolean }) {
   return (
     <>
       {page.content.map((block, index) => {
-        const ctx: Context = { site, page, first: index === 0 && !page.intro };
+        // Steht der Seitentitel schon als h1 darüber, trägt kein Block die Hauptüberschrift.
+        const ctx: Context = { site, page, first: index === 0 && !hasTitle };
         switch (block.type) {
           case "hero":
             return <Hero key={block.id} block={block} ctx={ctx} />;
@@ -280,9 +415,12 @@ export function Blocks({ page, site }: { page: Page; site: Site }) {
             return <Testimonials key={block.id} block={block} ctx={ctx} />;
           case "visit":
             return <Visit key={block.id} block={block} ctx={ctx} />;
-          default:
-            // Preise, FAQ und Stellen folgen mit den übrigen Seiten (nach Freigabe der Startseite).
-            return null;
+          case "prices":
+            return <Prices key={block.id} block={block} ctx={ctx} />;
+          case "faqs":
+            return <Faqs key={block.id} block={block} ctx={ctx} />;
+          case "jobs":
+            return <Jobs key={block.id} block={block} ctx={ctx} />;
         }
       })}
     </>

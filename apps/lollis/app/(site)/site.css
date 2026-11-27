@@ -945,3 +945,404 @@ h1.l-section__title {
   width: 100%;
   margin-top: var(--space-2);
 }
+
+/* ───────── Seitenkopf, Hilfsklassen ───────── */
+
+.l-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.l-page-head {
+  display: grid;
+  gap: var(--space-4);
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: var(--space-16) var(--gutter) 0;
+}
+
+.l-page-head__title {
+  max-width: 18ch;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--display-md);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.l-page-head__intro {
+  max-width: var(--measure);
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.l-page-head + .l-section {
+  margin-top: var(--space-12);
+}
+
+.l-not-found {
+  padding-bottom: var(--section-gap);
+}
+
+.l-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.l-back:hover {
+  color: var(--text);
+}
+
+/* ───────── Preise ───────── */
+
+.l-prices .l-section__title {
+  margin-bottom: var(--space-6);
+}
+
+.l-prices__notice {
+  margin-bottom: var(--space-8);
+}
+
+.l-prices__tables {
+  display: grid;
+  gap: var(--space-10);
+  align-items: start;
+}
+
+@media (width >= 960px) {
+  .l-prices__tables {
+    grid-template-columns: 1.3fr 1fr;
+  }
+
+  .l-prices__tables .l-table:first-child {
+    grid-row: span 2;
+  }
+}
+
+.l-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.l-table caption {
+  padding-bottom: var(--space-3);
+  font-family: var(--font-display);
+  font-size: var(--display-sm);
+  line-height: var(--leading-heading);
+  text-align: left;
+}
+
+.l-table thead th {
+  padding: var(--space-2) 0;
+  border-bottom: var(--border) solid var(--line-strong);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.l-table tbody th,
+.l-table td {
+  padding: var(--space-3) 0;
+  border-bottom: var(--border) solid var(--line);
+  font-weight: var(--weight-regular);
+  text-align: left;
+  vertical-align: top;
+}
+
+.l-table__note {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.l-table .l-table__price {
+  padding-left: var(--space-4);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.l-table--compact tbody th,
+.l-table--compact td {
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+}
+
+.l-prices__included,
+.l-prices__notes {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-12);
+}
+
+.l-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.l-tags li {
+  padding: var(--space-1) var(--space-3);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.l-notes {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--measure);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+}
+
+.l-notes li {
+  padding-left: var(--space-6);
+  border-left: var(--focus-width) solid var(--gold);
+}
+
+/* ───────── FAQ ───────── */
+
+.l-faqs .l-section__title {
+  margin-bottom: var(--space-6);
+}
+
+.l-faqs__list {
+  max-width: var(--measure);
+  border-top: var(--border) solid var(--line);
+}
+
+.l-faq {
+  border-bottom: var(--border) solid var(--line);
+}
+
+.l-faq__question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5) 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: var(--leading-heading);
+  list-style: none;
+  cursor: pointer;
+}
+
+.l-faq__question::-webkit-details-marker {
+  display: none;
+}
+
+.l-faq__question::after {
+  content: "+";
+  flex: none;
+  color: var(--gold-text);
+  font-family: var(--font-text);
+  font-size: var(--text-lg);
+  transition: transform var(--duration) var(--ease);
+}
+
+.l-faq[open] .l-faq__question::after {
+  transform: rotate(45deg);
+}
+
+.l-faq__answer {
+  padding-bottom: var(--space-5);
+}
+
+/* ───────── Stellen ───────── */
+
+.l-jobs {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}
+
+.l-job {
+  max-width: var(--measure);
+}
+
+.l-job__title {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--display-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-heading);
+}
+
+/* ───────── Profil ───────── */
+
+.l-profile {
+  display: grid;
+  gap: var(--space-6);
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: var(--space-8) var(--gutter) 0;
+}
+
+.l-profile__layout {
+  display: grid;
+  gap: var(--space-10);
+  align-items: start;
+}
+
+@media (width >= 960px) {
+  .l-profile__layout {
+    grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+    gap: var(--space-16);
+  }
+
+  .l-profile__media {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-8));
+  }
+}
+
+.l-profile__media {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.l-profile__gallery {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  border-radius: var(--radius);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.l-profile__gallery::-webkit-scrollbar {
+  display: none;
+}
+
+.l-profile__slide {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  aspect-ratio: var(--profile-ratio);
+  background: var(--image-placeholder);
+}
+
+.l-profile__slide picture,
+.l-profile__image {
+  width: 100%;
+  height: 100%;
+}
+
+.l-profile__image {
+  object-fit: cover;
+}
+
+.l-gallery-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.l-gallery-controls__count {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.l-icon-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.l-profile__info {
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+}
+
+.l-profile__info > section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.l-profile__name {
+  margin: calc(-1 * var(--space-3)) 0 0;
+  font-family: var(--font-display);
+  font-size: var(--display-lg);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.l-profile__tagline {
+  margin: calc(-1 * var(--space-3)) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-lg);
+}
+
+.l-profile__presence {
+  margin: 0;
+}
+
+.l-profile__call {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.l-profile__call .l-muted {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.l-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+}
+
+.l-details__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border) solid var(--line);
+}
+
+.l-details dt {
+  color: var(--text-secondary);
+}
+
+.l-details dd {
+  margin: 0;
+  text-align: right;
+}
+
+.l-profile + .l-section,
+.l-profile {
+  margin-bottom: var(--section-gap);
+}
