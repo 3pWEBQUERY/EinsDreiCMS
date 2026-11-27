@@ -2,29 +2,31 @@
  * Inhaltsmodell ohne Funktionen (Rechte, Block-Umwandlungen) – so lässt es sich an
  * Client-Komponenten wie den Live-Editor weitergeben.
  */
+import { DEFAULT_UI_LOCALE, localizedText, type LocalizedText, type UiLocale } from "../i18n/ui.js";
 import { titleFieldOf, type CmsConfig } from "./define.js";
 import type { Fields } from "./fields.js";
 
-function strip(value: unknown): unknown {
+function strip(value: unknown, locale: UiLocale): unknown {
   if (typeof value === "function") {
     return undefined;
   }
   if (Array.isArray(value)) {
-    return value.map(strip);
+    return value.map((entry) => strip(entry, locale));
   }
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         .filter(([key, entry]) => key !== "migrations" && typeof entry !== "function")
-        .map(([key, entry]) => [key, strip(entry)]),
+        // Beschriftungen in der Sprache der Oberfläche als Text.
+        .map(([key, entry]) => [key, key === "label" && entry && typeof entry === "object" ? localizedText(entry as LocalizedText, locale) : strip(entry, locale)]),
     );
   }
   return value;
 }
 
-/** Felddefinitionen als reines JSON (Block-Umwandlungen und andere Funktionen entfernt). */
-export function clientFields(fields: Fields): Fields {
-  return strip(fields) as Fields;
+/** Felddefinitionen als reines JSON (Funktionen entfernt, Beschriftungen in der gewünschten Sprache). */
+export function clientFields(fields: Fields, locale: UiLocale = DEFAULT_UI_LOCALE): Fields {
+  return strip(fields, locale) as Fields;
 }
 
 export interface ClientEntitySchema {
@@ -38,15 +40,15 @@ export interface ClientEntitySchema {
 }
 
 /** Alle Inhaltstypen und Einzeleinträge als JSON-Schema für Client-Komponenten. */
-export function clientSchema(config: CmsConfig): Record<string, ClientEntitySchema> {
+export function clientSchema(config: CmsConfig, locale: UiLocale = DEFAULT_UI_LOCALE): Record<string, ClientEntitySchema> {
   const result: Record<string, ClientEntitySchema> = {};
   for (const collection of config.collections) {
     result[collection.slug] = {
       kind: "collection",
       slug: collection.slug,
-      label: collection.labels?.singular ?? collection.slug,
+      label: localizedText(collection.labels?.singular, locale) ?? collection.slug,
       drafts: collection.drafts ?? true,
-      fields: clientFields(collection.fields),
+      fields: clientFields(collection.fields, locale),
       titleField: titleFieldOf(collection),
     };
   }
@@ -54,9 +56,9 @@ export function clientSchema(config: CmsConfig): Record<string, ClientEntitySche
     result[global.slug] = {
       kind: "global",
       slug: global.slug,
-      label: global.label ?? global.slug,
+      label: localizedText(global.label, locale) ?? global.slug,
       drafts: global.drafts ?? true,
-      fields: clientFields(global.fields),
+      fields: clientFields(global.fields, locale),
       titleField: undefined,
     };
   }

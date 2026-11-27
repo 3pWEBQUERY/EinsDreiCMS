@@ -1,11 +1,13 @@
+import type { LocalizedText, UiLocale } from "../i18n/ui.js";
+
 /**
  * Rollen und Rechte. Rechte werden pro Inhaltstyp und Aktion als Funktion im
  * Code festgelegt und ausschliesslich auf dem Server geprüft.
  */
 
 export interface RoleConfig {
-  /** Anzeigename, z. B. «Redakteur». */
-  readonly label: string;
+  /** Anzeigename, z. B. `{ de: "Redakteur", en: "Editor" }`. */
+  readonly label: LocalizedText;
   /** Darf den Verwaltungsbereich und die Live-Bearbeitung nutzen. */
   readonly adminPanel: boolean;
 }
@@ -16,6 +18,8 @@ export interface AuthUser {
   readonly email: string;
   readonly name: string | null;
   readonly role: string;
+  /** Gewählte Sprache der Verwaltung; `null` oder fehlend = nicht gewählt (Browser bzw. Deutsch). */
+  readonly uiLocale?: UiLocale | null;
 }
 
 export interface AccessArgs {
@@ -49,8 +53,8 @@ export const EDITOR_ROLE = "editor";
 
 /** Rollen, die jedes Projekt hat. Projekte können Anzeigenamen ändern und weitere Rollen ergänzen. */
 export const BUILT_IN_ROLES: Readonly<Record<string, RoleConfig>> = {
-  [ADMIN_ROLE]: { label: "Administrator", adminPanel: true },
-  [EDITOR_ROLE]: { label: "Redakteur", adminPanel: true },
+  [ADMIN_ROLE]: { label: { de: "Administrator", en: "Administrator" }, adminPanel: true },
+  [EDITOR_ROLE]: { label: { de: "Redakteur", en: "Editor" }, adminPanel: true },
 };
 
 export function hasRole(user: AuthUser | null, ...roles: string[]): boolean {

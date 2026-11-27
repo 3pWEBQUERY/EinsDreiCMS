@@ -59,6 +59,8 @@ export function buildSystemTables(roles: readonly string[]): TableModel[] {
     { name: "totp_last_step", type: "integer", notNull: false },
     { name: "disabled_at", type: "timestamptz", notNull: false },
     { name: "last_login_at", type: "timestamptz", notNull: false },
+    // Sprache der Verwaltung (de, en); leer = nach Browser bzw. Deutsch.
+    { name: "ui_locale", type: "text", notNull: false },
     createdAt,
     { name: "updated_at", type: "timestamptz", notNull: true, default: "now()" },
   ]);

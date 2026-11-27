@@ -56,6 +56,11 @@
           "notNull": false
         },
         {
+          "name": "ui_locale",
+          "type": "text",
+          "notNull": false
+        },
+        {
           "name": "created_at",
           "type": "timestamptz",
           "notNull": true,

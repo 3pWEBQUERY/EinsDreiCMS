@@ -167,3 +167,13 @@ export { localMediaStorage, s3MediaStorage, type MediaStorage, type S3StorageOpt
 export { IMAGE_WIDTHS } from "./media/process.js";
 export { upgradeBlocks } from "./validation/blocks.js";
 export { emptyData as emptyEntry } from "./data/values.js";
+export { translateMessage } from "./i18n/messages.js";
+export {
+  DEFAULT_UI_LOCALE,
+  isUiLocale,
+  localizedText,
+  UI_LOCALES,
+  uiLocaleFromHeader,
+  type LocalizedText,
+  type UiLocale,
+} from "./i18n/ui.js";

@@ -7,12 +7,13 @@ import {
   type RoleConfig,
 } from "../auth/access.js";
 import { ConfigError } from "../errors.js";
+import type { LocalizedText } from "../i18n/ui.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
 import { optionValue, RESERVED_BLOCK_FIELDS, type BlockConfig, type BlocksField, type Field, type Fields } from "./fields.js";
 
 export interface CollectionLabels {
-  readonly singular: string;
-  readonly plural: string;
+  readonly singular: LocalizedText;
+  readonly plural: LocalizedText;
 }
 
 export interface CollectionConfig<Slug extends string = string, F extends Fields = Fields> {
@@ -48,7 +49,7 @@ export interface CollectionAdmin<K extends string = string> {
 export interface GlobalConfig<Slug extends string = string, F extends Fields = Fields> {
   readonly kind: "global";
   readonly slug: Slug;
-  readonly label?: string;
+  readonly label?: LocalizedText;
   readonly fields: F;
   readonly drafts?: boolean;
   readonly access?: GlobalAccess;

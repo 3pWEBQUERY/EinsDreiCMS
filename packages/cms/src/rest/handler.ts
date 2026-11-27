@@ -11,6 +11,7 @@ import type { CollectionApi, FindOptions, GlobalApi, Status } from "../data/type
 import { RateLimiter } from "../auth/rate-limit.js";
 import type { Fields } from "../config/fields.js";
 import { isCmsError, RateLimitError, UnauthorizedError } from "../errors.js";
+import { isUiLocale, uiLocaleFromHeader, type UiLocale } from "../i18n/ui.js";
 import {
   clearCookie,
   errorResponse,
@@ -168,7 +169,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       case "PATCH me": {
         const user = requireUser(ctx);
         const body = await readJson(ctx.request);
-        return json(await cms.auth.updateProfile(user, { name: body.name }));
+        return json(await cms.auth.updateProfile(user, { name: body.name, uiLocale: body.uiLocale }));
       }
       case "GET me": {
         const user = requireUser(ctx);
@@ -553,6 +554,9 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
   }
 
   return async function handle(request: Request): Promise<Response> {
+    // Sprache der Meldungen: von der Oberfläche mitgeschickt, sonst Einstellung der Person, sonst Browser.
+    const requested = request.headers.get("x-einsdrei-locale");
+    let locale: UiLocale = isUiLocale(requested) ? requested : uiLocaleFromHeader(request.headers.get("accept-language"));
     try {
       const url = new URL(request.url);
       if (!url.pathname.startsWith(`${basePath}/`) && url.pathname !== basePath) {
@@ -567,6 +571,9 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       const mutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
       const ip = clientIp(request);
       const identity = await identify(request);
+      if (!isUiLocale(requested) && identity.user?.uiLocale) {
+        locale = identity.user.uiLocale;
+      }
       if (mutating && identity.via !== "token") {
         checkOrigin(request, url);
       }
@@ -596,7 +603,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       }
       return response;
     } catch (error) {
-      return errorResponse(error, options.onError);
+      return errorResponse(error, options.onError, locale);
     }
   };
 }

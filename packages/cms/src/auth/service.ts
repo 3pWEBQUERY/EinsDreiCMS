@@ -1,3 +1,4 @@
+import { isUiLocale } from "../i18n/ui.js";
 import { sql, type SQL } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
 import { z } from "zod";
@@ -132,6 +133,7 @@ interface UserRow extends Record<string, unknown> {
   totp_last_step: number | null;
   disabled_at: Date | null;
   last_login_at: Date | null;
+  ui_locale: string | null;
   created_at: Date;
 }
 
@@ -145,8 +147,8 @@ function normalizeEmail(value: unknown, path = "email"): string {
   return result.data;
 }
 
-function toAuthUser(row: Pick<UserRow, "id" | "email" | "name" | "role">): AuthUser {
-  return { id: row.id, email: row.email, name: row.name, role: row.role };
+function toAuthUser(row: Pick<UserRow, "id" | "email" | "name" | "role"> & { ui_locale?: string | null }): AuthUser {
+  return { id: row.id, email: row.email, name: row.name, role: row.role, uiLocale: isUiLocale(row.ui_locale) ? row.ui_locale : null };
 }
 
 function toUserRecord(row: UserRow): UserRecord {
@@ -297,7 +299,7 @@ export class AuthService {
       name: string | null;
       role: string;
     }>(sql`
-      SELECT s."id" AS session_id, s."expires_at", s."last_seen_at", u."id", u."email", u."name", u."role"
+      SELECT s."id" AS session_id, s."expires_at", s."last_seen_at", u."id", u."email", u."name", u."role", u."ui_locale"
       FROM ${SESSIONS} s JOIN ${USERS} u ON u."id" = s."user_id"
       WHERE s."token_hash" = ${hashToken(token)}
         AND s."expires_at" > now()
@@ -531,7 +533,7 @@ export class AuthService {
       return null;
     }
     const result = await this.db.execute<{ token_id: string; last_used_at: Date | null; id: string; email: string; name: string | null; role: string }>(sql`
-      SELECT a."id" AS token_id, a."last_used_at", u."id", u."email", u."name", u."role"
+      SELECT a."id" AS token_id, a."last_used_at", u."id", u."email", u."name", u."role", u."ui_locale"
       FROM ${API_TOKENS} a JOIN ${USERS} u ON u."id" = a."user_id"
       WHERE a."token_hash" = ${hashToken(token)} AND a."revoked_at" IS NULL AND a."expires_at" > now() AND u."disabled_at" IS NULL`);
     const row = result.rows[0];
@@ -551,9 +553,15 @@ export class AuthService {
   }
 
   /** Eigenes Profil ändern (zurzeit der Name). */
-  async updateProfile(actor: AuthUser, args: { name?: unknown }): Promise<UserRecord> {
-    const name = this.parseName(args.name);
-    await this.db.execute(sql`UPDATE ${USERS} SET "name" = ${name}, "updated_at" = now() WHERE "id" = ${actor.id}`);
+  /** Eigenes Profil: Name und Sprache der Verwaltung (`null` = nach Browser). Nicht Angegebenes bleibt. */
+  async updateProfile(actor: AuthUser, args: { name?: unknown; uiLocale?: unknown }): Promise<UserRecord> {
+    const current = await this.mustUser(actor.id);
+    const name = args.name === undefined ? current.name : this.parseName(args.name);
+    if (args.uiLocale !== undefined && args.uiLocale !== null && !isUiLocale(args.uiLocale)) {
+      throw new ValidationError([{ path: "uiLocale", message: "Erwartet «de» oder «en»" }]);
+    }
+    const uiLocale = args.uiLocale === undefined ? current.ui_locale : args.uiLocale;
+    await this.db.execute(sql`UPDATE ${USERS} SET "name" = ${name}, "ui_locale" = ${uiLocale}, "updated_at" = now() WHERE "id" = ${actor.id}`);
     return toUserRecord(await this.mustUser(actor.id));
   }
 

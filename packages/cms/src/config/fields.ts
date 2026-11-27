@@ -4,9 +4,11 @@
  * erlaubten Werte einer Auswahl), damit Lese- und Schreibfunktionen typisiert sind.
  */
 
+import type { LocalizedText } from "../i18n/ui.js";
+
 interface BaseField {
-  /** Beschriftung im Editor. Ohne Angabe wird der Feldname verwendet. */
-  readonly label?: string;
+  /** Beschriftung im Editor, z. B. `"Titel"` oder `{ de: "Titel", en: "Title" }`. Ohne Angabe der Feldname. */
+  readonly label?: LocalizedText;
   /** Pflichtfeld: muss beim Veröffentlichen gesetzt sein. Entwürfe dürfen unvollständig sein. */
   readonly required?: boolean;
   /** Übersetzbar: der Wert wird pro Sprache gespeichert. */
@@ -49,7 +51,7 @@ export interface DateField<M extends DateMode = DateMode> extends BaseField {
 
 export interface SelectOption<V extends string = string> {
   readonly value: V;
-  readonly label: string;
+  readonly label: LocalizedText;
 }
 
 export interface SelectField<V extends string = string, M extends boolean = boolean> extends BaseField {
@@ -100,7 +102,7 @@ export type BlockMigration = (data: Readonly<Record<string, unknown>>) => Record
 
 export interface BlockConfig<S extends string = string, F extends Fields = Fields> {
   readonly slug: S;
-  readonly label?: string;
+  readonly label?: LocalizedText;
   /** Version der Felddefinition. Bei jeder Änderung erhöhen und eine Umwandlung mitgeben. */
   readonly version: number;
   readonly fields: F;

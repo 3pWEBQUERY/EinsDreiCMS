@@ -1,3 +1,5 @@
+import { translateMessage } from "../i18n/messages.js";
+import { DEFAULT_UI_LOCALE, type UiLocale } from "../i18n/ui.js";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -31,16 +33,17 @@ export interface ErrorBody {
 }
 
 /** Übersetzt Fehler des Kerns in HTTP-Antworten; unbekannte Fehler verraten keine Details. */
-export function errorResponse(error: unknown, onError?: (error: unknown) => void): Response {
-  const body = (code: string, message: string): ErrorBody => ({ error: { code, message } });
+export function errorResponse(error: unknown, onError?: (error: unknown) => void, locale: UiLocale = DEFAULT_UI_LOCALE): Response {
+  const t = (message: string) => translateMessage(message, locale);
+  const body = (code: string, message: string): ErrorBody => ({ error: { code, message: t(message) } });
   if (error instanceof HttpError) {
     return json(body(error.code, error.message), error.status);
   }
   if (isCmsError(error)) {
     switch (error.code) {
       case "validation": {
-        const issues = (error as { issues?: readonly FieldIssue[] }).issues ?? [];
-        return json({ error: { code: "validation", message: "Ungültige Eingabe", issues } } satisfies ErrorBody, 422);
+        const issues = ((error as { issues?: readonly FieldIssue[] }).issues ?? []).map((issue) => ({ ...issue, message: t(issue.message) }));
+        return json({ error: { code: "validation", message: t("Ungültige Eingabe"), issues } } satisfies ErrorBody, 422);
       }
       case "unauthorized":
         return json(body("unauthorized", error.message), 401);
@@ -52,7 +55,7 @@ export function errorResponse(error: unknown, onError?: (error: unknown) => void
         return json(body("conflict", error.message), 409);
       case "edit_conflict": {
         const current = (error as { current?: { updatedAt: Date; updatedBy: string | null } }).current;
-        return json({ error: { code: "edit_conflict", message: error.message, current } }, 409);
+        return json({ error: { code: "edit_conflict", message: t(error.message), current } }, 409);
       }
       case "rate_limited": {
         const retry = (error as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60;
