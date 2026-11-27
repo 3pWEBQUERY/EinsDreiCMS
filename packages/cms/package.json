@@ -11,9 +11,10 @@
     }
   },
   "bin": {
-    "einsdrei": "./dist/cli/bin.js"
+    "einsdrei": "./bin/einsdrei.js"
   },
   "files": [
+    "bin",
     "dist",
     "src"
   ],
