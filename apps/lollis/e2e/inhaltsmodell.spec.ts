@@ -202,6 +202,36 @@ test.describe("Inhaltsmodell: eigene Inhaltstypen und Einzeleinträge", () => {
     await guest.context.close();
   });
 
+  test("Tastatur: Feldtyp-Dialog mit Escape, Reihenfolge und Einstellungen ohne Maus; ungespeicherte Änderungen sichtbar", async ({ browser }) => {
+    const { context, page } = await signedIn(browser);
+    await page.goto("/admin/inhaltsmodell/team");
+    const add = page.locator("#ct-add-field");
+    await add.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Feldtyp wählen" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /^Text\b/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(add).toBeFocused();
+
+    // Nach unten verschieben: Fokus bleibt beim verschobenen Feld.
+    const down = page.getByRole("button", { name: "«Name» nach unten" });
+    await down.focus();
+    await page.keyboard.press("Enter");
+    const toggle = page.locator(".ed-fieldcard__toggle").nth(1);
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toContainText("Name");
+    await expect(page.locator(".ed-dirty")).toHaveText("Ungespeicherte Änderungen");
+    // Einstellungen per Tastatur auf- und zuklappen.
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Beschriftung (Deutsch)").nth(0)).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await context.close();
+  });
+
   test("Blöcke «Einträge» und «Einzeleintrag» auf einer Seite; Auswahl der Typen kommt aus dem Inhaltsmodell", async ({ browser }) => {
     const { cms } = testCms();
     await cms.schema.save("system", {

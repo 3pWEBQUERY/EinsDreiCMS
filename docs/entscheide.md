@@ -2,6 +2,22 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 7: Eigene Inhaltstypen und Einzeleinträge in der Verwaltung
+
+Erweiterung nach dem PRD (Etappe 6 abgenommen), Auftrag Alexander: «eigene Inhaltstypen und Einzeleinträge dynamisch und professionell erstellen, inklusive Anbindung an das Frontend und Live-Bearbeitung». Das PRD sieht Struktur im Code vor («Kunden ändern Inhalt, nicht Struktur»); die Abweichung ist bewusst und auf Administratoren begrenzt.
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Speicherung | Echte Tabellen und Spalten wie bei Typen aus dem Code (gleiches Datenmodell, Filtern, Sortieren, Eindeutigkeit, Verknüpfungen, Übersetzungen, Versionen). Die Definition liegt als JSON in `einsdrei_content_types`. | Entscheid Alexander («Echte Tabellen»). |
+| Strukturänderungen | Nicht über Migrationsdateien, sondern vom Kern zur Laufzeit: Plan aus demselben Modellvergleich wie `migrate:generate`, Ausführung unter Sperre in einer Transaktion, jede Änderung mit SQL, Person und Zeitpunkt in `einsdrei_schema_log`. Datenverlust nur mit ausdrücklicher Bestätigung. | Die Regel «Schemaänderungen nur über eingecheckte Migrationen» gilt weiter für alles aus dem Code; eigene Typen sind Daten des Projekts und gehören in die Sicherung der Datenbank, nicht ins Repository. Nachvollziehbarkeit über das Protokoll. |
+| Rechte | Nur Administratoren ändern das Inhaltsmodell (Verwaltung und REST `/api/v1/schema`). Einträge eigener Typen folgen den Standardrechten (Redaktion schreibt, Administration veröffentlicht). | Entscheid Alexander. |
+| Feste Eigenschaften | Kennung (Slug), Art und Feldtyp sowie Mehrfachwerte, Ziel einer Verknüpfung, Datumsgenauigkeit und «ganze Zahl» bleiben nach dem Anlegen fest; Felder wandern nicht zwischen Gruppen. Umbenennen von Feldern behält die Werte (feste Feld-ID). | Diese Änderungen bräuchten Umwandlungen der Daten, die sich nicht sicher automatisch ableiten lassen. Neues Feld anlegen ist der klare Weg. |
+| Code hat Vorrang | Kennungen aus dem Code sind für eigene Typen gesperrt. Kommt später ein Typ mit gleicher Kennung in den Code, wird der eigene Typ ausgeblendet und in der Verwaltung gemeldet (seine Tabellen bleiben). | Der Code ist die verbindliche Quelle; nichts wird still gelöscht. |
+| Laufzeit | `cms.config` ist der aktuelle Stand (Code plus eigene Typen); `cms.ready()` lädt neue Strukturen, prüft höchstens einmal pro Sekunde. REST, Verwaltung, Editor und Website rufen es zu Beginn auf. | Mehrere Prozesse (Website, Skripte) übernehmen Änderungen ohne Neustart; im eigenen Prozess sofort. |
+| Website | Pro Inhaltstyp wahlweise eigene Seiten: Übersicht `/<adresse>` und Eintrag `/<adresse>/<eintrag>` im Design des Projekts, dazu Blöcke «Einträge» und «Einzeleintrag» (Auswahl der Typen zur Laufzeit über `optionsFrom`). Eine Seite aus dem CMS mit gleicher Adresse hat Vorrang vor der Übersicht. | Entscheid Alexander («Seiten und Blöcke»). Vorrang der Seite erlaubt eine gestaltete Übersicht mit dem Block «Einträge». |
+| Beschriftungen | Feldbeschriftungen eigener Typen gibt es auf Deutsch und Englisch (wie die Verwaltung); auf /fr und /it erscheinen sie deutsch. Inhalte übersetzbarer Felder gibt es in allen Sprachen. | Beschriftungen gehören zur Verwaltung (de/en); weitere Sprachen für Beschriftungen wären eine Erweiterung. |
+| Version | Kern 1.1.0 (neue Funktion, keine brechende Änderung). Projekte brauchen eine Migration für die zwei neuen Systemtabellen (`migrate:generate`); ohne sie zeigt die Verwaltung einen Hinweis statt Fehler. | Semantische Versionierung; Modul-Schnittstelle unverändert (Version 1). |
+
 ## 27.11.2026 – Etappe 6: Paketierung, Module, Projekt-Generator
 
 | Thema | Entscheid | Begründung |

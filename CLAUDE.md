@@ -67,6 +67,7 @@ packages/
     src/media/            Mediathek: Speicher (lokal/S3), Bildgrössen (sharp), Verwendung, Löschen
     src/rest/             REST-Handler (Web-Request → Response), OpenAPI
     src/i18n/             Sprache der Oberfläche (de/en), Übersetzung der Meldungen
+    src/custom/           Eigene Inhaltstypen aus der Verwaltung: Definition (JSON), Prüfung, Struktur-Dienst
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
     test/                 Vitest gegen echte Postgres-Instanz
@@ -121,6 +122,7 @@ Pakete werden erst angelegt, wenn sie gebraucht werden (keine leeren Hüllen).
 - **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
 - **Sprachen:** Inhalte von lollis.ch in de (ohne Präfix), en, fr, it (`proxy.ts`, `getLocale()`); Oberflächentexte in `src/site/i18n.ts`. Verwaltung und Editor de/en: Texte nie fest im Code, sondern im Wörterbuch des Pakets; Beschriftungen der Konfiguration als `{ de, en }`; neue Meldungen des Kerns in `packages/cms/src/i18n/messages.ts` ergänzen (Test prüft das).
 - **Zwischenspeicher:** Daten für Besucher nur über `cached(…)` in `src/site/data.ts` lesen; der Schlüssel enthält den Änderungsstand (`cms.contentVersions()`). Bearbeitende lesen nie aus dem Zwischenspeicher.
+- **Eigene Inhaltstypen (Etappe 7):** Administratoren legen sie in der Verwaltung an («Inhaltsmodell»); Strukturänderungen führt der Kern aus und protokolliert sie (`einsdrei_schema_log`), nicht über Migrationsdateien. Vor dem Lesen von `cms.config` in Anfragen `await cms.ready()`; Zugriff ohne Typen über `api.collection(slug)` / `api.global(slug)`. Darstellung in `src/site/CustomContent.tsx` (lollis) bzw. `src/site.tsx` (Vorlage).
 - **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).
 - **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.
 - Code privat, keine Veröffentlichung auf npm (Pakete nur privat in GitHub Packages). Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).

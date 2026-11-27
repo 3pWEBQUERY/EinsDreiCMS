@@ -1,7 +1,21 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { cms } from "../../../src/cms";
-import { Blocks, getMarker, getPage, getPost, getPosts, RichText } from "../../../src/site";
+import { topFieldName } from "@einsdrei/cms";
+import {
+  Blocks,
+  CustomCard,
+  CustomFields,
+  customTitle,
+  getCustomEntries,
+  getCustomEntry,
+  getCustomTypeByPath,
+  getMarker,
+  getPage,
+  getPost,
+  getPosts,
+  RichText,
+} from "../../../src/site";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +34,18 @@ async function resolve(path: string[]) {
   }
   if (first && path.length === 1 && first !== "start") {
     const page = await getPage(first);
-    return page ? ({ kind: "page", page } as const) : null;
+    if (page) {
+      return { kind: "page", page } as const;
+    }
+  }
+  // Eigene Inhaltstypen mit eigenen Seiten: Übersicht unter /<adresse>, Einträge unter /<adresse>/<eintrag>.
+  const definition = first && path.length <= 2 ? await getCustomTypeByPath(first) : null;
+  if (definition && path.length === 1) {
+    return { kind: "customList", definition } as const;
+  }
+  if (definition && second) {
+    const doc = await getCustomEntry(definition, second);
+    return doc ? ({ kind: "customEntry", definition, doc } as const) : null;
   }
   return null;
 }
@@ -32,6 +57,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (found.kind === "blog") {
     return { title: "Blog" };
+  }
+  if (found.kind === "customList") {
+    return { title: found.definition.labels.plural.de };
+  }
+  if (found.kind === "customEntry") {
+    return { title: customTitle(found.definition, found.doc) ?? found.definition.labels.singular.de };
   }
   return found.kind === "post"
     ? { title: found.post.title ?? "Blog", description: found.post.excerpt ?? undefined }
@@ -68,6 +99,33 @@ export default async function SitePage({ params }: Props) {
           </article>
         ))}
       </section>
+    );
+  }
+  if (found.kind === "customList") {
+    const docs = await getCustomEntries(found.definition);
+    return (
+      <section className="section">
+        <h1>{found.definition.labels.plural.de}</h1>
+        {docs.length === 0 ? <p>Noch keine Einträge.</p> : null}
+        {docs.map((doc) => (
+          <CustomCard key={doc.id} definition={found.definition} doc={doc} mark={mark} />
+        ))}
+      </section>
+    );
+  }
+  if (found.kind === "customEntry") {
+    const { definition, doc } = found;
+    const ref = { collection: definition.slug, id: doc.id };
+    const titleName = topFieldName(definition, definition.titleField) ?? definition.fields.find((field) => field.type === "text")?.name;
+    const titleField = definition.fields.find((field) => field.name === titleName);
+    return (
+      <article className="section" {...mark.entry(ref, { primary: true, label: customTitle(definition, doc) ?? definition.labels.singular.de })}>
+        <p className="meta">
+          <a href={`/${definition.site?.path ?? ""}`}>{definition.labels.plural.de}</a>
+        </p>
+        <h1 {...(titleName ? mark.field(ref, titleName) : {})}>{customTitle(definition, doc)}</h1>
+        <CustomFields fields={definition.fields} doc={doc} docRef={ref} mark={mark} skip={[titleField?.id, definition.site?.slugField].filter((id): id is string => id !== undefined)} />
+      </article>
     );
   }
   if (found.kind === "post") {

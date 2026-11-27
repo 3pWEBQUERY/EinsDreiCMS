@@ -1,6 +1,7 @@
 /**
  * Inhaltsmodell von {{NAME}}. Struktur im Code, Inhalte in der Verwaltung (/admin) oder direkt auf der Seite.
  * Nach Änderungen: pnpm migrate:generate --name <was> und die Datei in migrations/ einchecken.
+ * Eigene Inhaltstypen ohne Code legen Administratoren in der Verwaltung unter «Inhaltsmodell» an.
  */
 import { defineBlock, defineCollection, defineConfig, field } from "@einsdrei/cms";
 import { blogModule } from "@einsdrei/cms-module-blog";
@@ -14,6 +15,27 @@ export const text = defineBlock({
   },
 });
 
+/** Einträge eines eigenen Inhaltstyps (angelegt in der Verwaltung unter «Inhaltsmodell»). */
+export const entries = defineBlock({
+  slug: "entries",
+  label: { de: "Einträge", en: "Entries" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    contentType: field.select({ label: { de: "Inhaltstyp", en: "Content type" }, options: [], optionsFrom: "collections", required: true }),
+    limit: field.number({ label: { de: "Anzahl", en: "Number" }, integer: true, min: 1, max: 24, defaultValue: 6 }),
+  },
+});
+
+/** Inhalt eines eigenen Einzeleintrags. */
+export const single = defineBlock({
+  slug: "single",
+  label: { de: "Einzeleintrag", en: "Single entry" },
+  fields: {
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    contentType: field.select({ label: { de: "Einzeleintrag", en: "Single entry" }, options: [], optionsFrom: "globals", required: true }),
+  },
+});
+
 const pages = defineCollection({
   slug: "pages",
   labels: { singular: { de: "Seite", en: "Page" }, plural: { de: "Seiten", en: "Pages" } },
@@ -21,7 +43,7 @@ const pages = defineCollection({
     title: field.text({ label: { de: "Titel", en: "Title" }, required: true, maxLength: 120 }),
     slug: field.text({ label: { de: "Adresse (start = Startseite)", en: "Address (start = home)" }, required: true, unique: true, maxLength: 120 }),
     description: field.text({ label: { de: "Beschreibung (Suchmaschinen)", en: "Description (search engines)" }, maxLength: 170 }),
-    content: field.blocks({ label: { de: "Inhalt", en: "Content" }, blocks: [text] }),
+    content: field.blocks({ label: { de: "Inhalt", en: "Content" }, blocks: [text, entries, single] }),
   },
   admin: { titleField: "title", columns: ["slug"] },
   url: (doc) => (typeof doc.slug === "string" ? (doc.slug === "start" ? "/" : `/${doc.slug}`) : null),
