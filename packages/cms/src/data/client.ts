@@ -3,7 +3,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { AuthUser } from "../auth/access.js";
 import { AuthService } from "../auth/service.js";
-import type { CmsConfig, CollectionConfig, GlobalConfig } from "../config/define.js";
+import { extendConfig, type CmsConfig, type CollectionConfig, type GlobalConfig } from "../config/define.js";
+import type { Fields } from "../config/fields.js";
+import { toEntityConfig, type CustomTypeDefinition } from "../custom/definition.js";
+import { SchemaService } from "../custom/service.js";
 import { buildDrizzleTables, type DynamicTable } from "../db/tables.js";
 import { CmsError } from "../errors.js";
 import type { Mailer } from "../mail/mailer.js";
@@ -11,11 +14,11 @@ import { MediaService, type MediaApi } from "../media/service.js";
 import type { MediaStorage, StoredFile } from "../media/storage.js";
 import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
 import { quoteIdent } from "../model/naming.js";
-import { CHANGES_TABLE } from "../model/system.js";
+import { CHANGES_TABLE, CONTENT_TYPES_TABLE } from "../model/system.js";
 import { changeKey, watchCollection, watchGlobal, watchMedia, type ChangeContext, type ChangeListener } from "./changes.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
-import { createTables, type Database } from "./executor.js";
+import { createTables, type Database, type Tables } from "./executor.js";
 import { GlobalStore } from "./global.js";
 import type { CollectionApi, GlobalApi } from "./types.js";
 
@@ -33,10 +36,26 @@ export interface ScopedCms<C extends readonly CollectionConfig[], G extends read
   globals: GlobalsApi<G>;
   /** Mediathek. */
   media: MediaApi;
+  /** Inhaltstyp nach Slug, auch eigene aus der Verwaltung (ohne Typen); `undefined`, wenn es ihn nicht gibt. */
+  collection(slug: string): CollectionApi<Fields> | undefined;
+  /** Einzeleintrag nach Slug, auch eigene aus der Verwaltung (ohne Typen). */
+  global(slug: string): GlobalApi<Fields> | undefined;
 }
 
 export interface Cms<C extends readonly CollectionConfig[], G extends readonly GlobalConfig[]> {
+  /**
+   * Aktueller Stand: Konfiguration aus dem Code plus eigene Inhaltstypen aus der Verwaltung
+   * (geladen mit `ready()`). Die Typen beschreiben nur den Stand aus dem Code.
+   */
   readonly config: CmsConfig<C, G>;
+  /**
+   * Lädt eigene Inhaltstypen und Einzeleinträge, wenn sich die Struktur seit dem letzten Laden
+   * geändert hat (auch aus einem anderen Prozess). Zu Beginn jeder Anfrage aufrufen; geprüft wird
+   * höchstens einmal pro Sekunde (`fresh: true` prüft sofort).
+   */
+  ready(options?: { fresh?: boolean }): Promise<void>;
+  /** Eigene Inhaltstypen und Einzeleinträge anlegen, ändern und löschen (nur Administratoren). */
+  readonly schema: SchemaService;
   /** Volle Rechte: für Skripte, Importe, Hooks. Nie direkt mit Eingaben von Besuchern verwenden. */
   readonly system: ScopedCms<C, G>;
   /** Rechte eines angemeldeten Benutzers oder eines Besuchers (`null`). REST und Editor nutzen nur das. */
@@ -140,35 +159,59 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     pool.on("error", (error) => options.onDatabaseError?.(error));
   }
   const db = drizzle({ client: pool });
-  const tableMap = buildDrizzleTables(config.model.schema);
-  const tables = createTables(tableMap);
-  const media = new MediaService({
-    db,
-    tables,
-    config,
-    storage: options.media?.storage,
-    publicPath: options.media?.publicPath ?? "/api/v1/files",
-    maxUploadBytes: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
-  });
-  const context: CmsContext = { db, tables, localization: config.localization, media };
-  const entityContexts = [...config.model.entities.values()].map((entity) => new EntityContext(context, entity));
-
+  const codeConfig = config;
   const report = (error: unknown) => {
     options.onChangeError?.(error);
   };
-  const raw = (actor: Actor): Record<string, CollectionStore> => {
+
+  interface State {
+    config: CmsConfig<C, G>;
+    tableMap: ReadonlyMap<string, DynamicTable>;
+    tables: Tables;
+    media: MediaService;
+    entityContexts: EntityContext[];
+    collectionConfigs: Map<string, CollectionConfig>;
+    systemRaw?: Record<string, CollectionStore>;
+    system?: ScopedCms<C, G>;
+  }
+
+  const buildState = (current: CmsConfig<C, G>): State => {
+    const tableMap = buildDrizzleTables(current.model.schema);
+    const tables = createTables(tableMap);
+    const media = new MediaService({
+      db,
+      tables,
+      config: current,
+      storage: options.media?.storage,
+      publicPath: options.media?.publicPath ?? "/api/v1/files",
+      maxUploadBytes: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
+    });
+    const context: CmsContext = { db, tables, localization: current.localization, media };
+    return {
+      config: current,
+      tableMap,
+      tables,
+      media,
+      entityContexts: [...current.model.entities.values()].map((entity) => new EntityContext(context, entity)),
+      collectionConfigs: new Map(current.collections.map((collection) => [collection.slug, collection])),
+    };
+  };
+  let state = buildState(codeConfig);
+
+  const raw = (actor: Actor, current: State = state): Record<string, CollectionStore> => {
     const collections: Record<string, CollectionStore> = {};
-    for (const entityContext of entityContexts) {
+    for (const entityContext of current.entityContexts) {
       if (entityContext.entity.kind === "collection") {
         collections[entityContext.entity.slug] = new CollectionStore(entityContext, actor);
       }
     }
     return collections;
   };
-  let systemRaw: Record<string, CollectionStore> | undefined;
   const changes: ChangeContext = {
-    config,
-    system: () => (systemRaw ??= raw(SYSTEM_ACTOR)) as never,
+    get config() {
+      return state.config;
+    },
+    system: () => (state.systemRaw ??= raw(SYSTEM_ACTOR)) as never,
     notify: async (change) => {
       try {
         if (change.visible) {
@@ -182,7 +225,7 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
         report(error);
       }
       // Hooks der Module: jeder für sich, ein Fehler hält die anderen nicht auf.
-      for (const module of config.modules) {
+      for (const module of codeConfig.modules) {
         const hook = module.hooks?.afterChange;
         if (!hook) {
           continue;
@@ -197,16 +240,16 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     },
     report,
   };
-  const collectionConfigs = new Map(config.collections.map((collection) => [collection.slug, collection]));
 
   const scoped = (actor: Actor): ScopedCms<C, G> => {
+    const current = state;
     const collections: Record<string, unknown> = {};
     const globals: Record<string, unknown> = {};
-    for (const [slug, store] of Object.entries(raw(actor))) {
-      const definition = collectionConfigs.get(slug);
+    for (const [slug, store] of Object.entries(raw(actor, current))) {
+      const definition = current.collectionConfigs.get(slug);
       collections[slug] = definition ? watchCollection(store as never, definition, changes) : store;
     }
-    for (const entityContext of entityContexts) {
+    for (const entityContext of current.entityContexts) {
       if (entityContext.entity.kind === "global") {
         const store = new GlobalStore(entityContext, actor);
         globals[entityContext.entity.slug] = watchGlobal(store as never, entityContext.entity.slug, entityContext.entity.drafts, changes);
@@ -215,15 +258,97 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     return {
       collections: collections as unknown as CollectionsApi<C>,
       globals: globals as unknown as GlobalsApi<G>,
-      media: watchMedia(media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }), changes),
+      media: watchMedia(current.media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }), changes),
+      collection: (slug) => (Object.hasOwn(collections, slug) ? (collections[slug] as CollectionApi<Fields>) : undefined),
+      global: (slug) => (Object.hasOwn(globals, slug) ? (globals[slug] as GlobalApi<Fields>) : undefined),
     };
   };
 
+  // Eigene Inhaltstypen: Stand der Struktur (Schlüssel `schema` in den Änderungsständen).
+  let loadedStamp: string | undefined;
+  let lastCheck = 0;
+  let pendingRefresh: Promise<void> | undefined;
+  let available = true;
+  let problems: { slug: string; message: string }[] = [];
+
+  /** Definitionen in den Stand übernehmen; fehlerhafte einzeln auslassen (mit Meldung). */
+  const applyDefinitions = (definitions: readonly CustomTypeDefinition[]) => {
+    const entries = definitions.map((definition) => ({ definition, entity: toEntityConfig(definition, { url: codeConfig.customTypes.url }) }));
+    const found: { slug: string; message: string }[] = [];
+    let next: CmsConfig<C, G>;
+    try {
+      next = extendConfig(codeConfig, entries);
+    } catch {
+      const accepted: typeof entries = [];
+      for (const entry of entries) {
+        try {
+          extendConfig(codeConfig, [...accepted, entry]);
+          accepted.push(entry);
+        } catch (error) {
+          found.push({ slug: entry.definition.slug, message: error instanceof Error ? error.message : String(error) });
+        }
+      }
+      next = extendConfig(codeConfig, accepted);
+    }
+    problems = found;
+    state = buildState(next);
+  };
+
+  const readStamp = async (): Promise<string> => {
+    const result = await db.execute<{ version: number; changed_at: Date | string }>(sql`SELECT "version", "changed_at" FROM ${CHANGES} WHERE "key" = 'schema'`);
+    const row = result.rows[0];
+    return row ? `${String(row.version)}.${String(new Date(row.changed_at).getTime())}` : "0";
+  };
+
+  const loadDefinitions = async (): Promise<CustomTypeDefinition[]> => {
+    const result = await db.execute<{ definition: CustomTypeDefinition }>(
+      sql`SELECT "definition" FROM ${sql.raw(quoteIdent(CONTENT_TYPES_TABLE))} ORDER BY "position", "created_at"`,
+    );
+    return result.rows.map((row) => row.definition);
+  };
+
+  const refresh = async (): Promise<void> => {
+    lastCheck = Date.now();
+    let stamp: string;
+    try {
+      stamp = await readStamp();
+      if (stamp === loadedStamp) {
+        return;
+      }
+      const definitions = await loadDefinitions();
+      available = true;
+      applyDefinitions(definitions);
+    } catch (error) {
+      // Tabelle fehlt: Das Projekt hat die Migration für eigene Inhaltstypen noch nicht ausgeführt.
+      if (typeof error === "object" && error !== null && ((error as { code?: unknown }).code === "42P01" || (error as { cause?: { code?: unknown } }).cause?.code === "42P01")) {
+        available = false;
+        loadedStamp = "unavailable";
+        return;
+      }
+      throw error;
+    }
+    loadedStamp = stamp;
+  };
+
+  const schema = new SchemaService({
+    db,
+    pool,
+    codeConfig,
+    current: () => state.config,
+    available: () => available,
+    problems: () => problems,
+    reload: async () => {
+      lastCheck = 0;
+      loadedStamp = undefined;
+      await self.ready({ fresh: true });
+    },
+  });
+
   const auth = new AuthService({
     db,
-    tables: context.tables,
-    roles: config.roles,
-    session: config.session,
+    tables: state.tables,
+    roles: codeConfig.roles,
+    session: codeConfig.session,
     secret: options.secret,
     publicUrl: options.publicUrl.replace(/\/+$/, ""),
     siteName: options.siteName,
@@ -231,14 +356,29 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
   });
 
   const self: Cms<C, G> = {
-    config,
+    get config() {
+      return state.config;
+    },
+    async ready(readyOptions) {
+      if (!readyOptions?.fresh && Date.now() - lastCheck < 1000) {
+        return;
+      }
+      pendingRefresh ??= refresh().finally(() => {
+        pendingRefresh = undefined;
+      });
+      await pendingRefresh;
+    },
+    schema,
     mailer: options.mailer,
-    system: scoped(SYSTEM_ACTOR),
+    get system() {
+      const current = state;
+      return (current.system ??= scoped(SYSTEM_ACTOR));
+    },
     as: (user) => scoped({ kind: "user", user }),
     permissions(user) {
       const actor: Actor = { kind: "user", user };
       const result: Record<string, EntityPermissions> = {};
-      for (const entity of config.model.entities.values()) {
+      for (const entity of state.config.model.entities.values()) {
         const isCollection = entity.kind === "collection";
         result[entity.slug] = {
           read: readMode(actor, entity),
@@ -253,13 +393,13 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     mediaPermissions(user) {
       const actor = { kind: "user", user } as const;
       return {
-        read: media.can(actor, "read"),
-        create: media.configured && media.can(actor, "create"),
-        update: media.can(actor, "update"),
-        delete: media.can(actor, "delete"),
+        read: state.media.can(actor, "read"),
+        create: state.media.configured && state.media.can(actor, "create"),
+        update: state.media.can(actor, "update"),
+        delete: state.media.can(actor, "delete"),
       };
     },
-    readMediaFile: (key) => media.getFile(key),
+    readMediaFile: (key) => state.media.getFile(key),
     async contentVersions() {
       // Zähler plus Zeitpunkt: eindeutig auch nach dem Zurückspielen einer Sicherung oder einer neu angelegten Datenbank.
       const result = await db.execute<{ key: string; version: number; changed_at: Date | string }>(sql`SELECT "key", "version", "changed_at" FROM ${CHANGES}`);
@@ -268,7 +408,9 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     mediaUploadLimit: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
     auth,
     db,
-    tables: tableMap,
+    get tables() {
+      return state.tableMap;
+    },
     pool,
     async close() {
       if (ownsPool) {

@@ -66,9 +66,8 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
   const limiter = new RateLimiter(cms.db);
   const publicOrigin = new URL(cms.auth.publicUrl).origin;
   const secureCookies = publicOrigin.startsWith("https:");
-  const collectionSlugs = new Set(cms.config.collections.map((collection) => collection.slug));
-  const globalSlugs = new Set(cms.config.globals.map((global) => global.slug));
-  let openApiCache: string | undefined;
+  // Eigene Inhaltstypen kommen zur Laufzeit dazu: Slugs und Beschreibung immer aus dem aktuellen Stand.
+  let openApiCache: { config: unknown; text: string } | undefined;
 
   const cookie = (session: SessionResult): string =>
     sessionCookie(SESSION_COOKIE, session.token, { secure: secureCookies, maxAgeSeconds: cms.auth.sessionMaxAgeSeconds });
@@ -382,7 +381,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
 
   async function handleGlobal(ctx: Context, method: string, slug: string | undefined, rest: string[]): Promise<Response> {
     const api = slug ? (cms.as(ctx.identity.user).globals as Record<string, GlobalApi<Fields>>)[slug] : undefined;
-    if (!slug || !api || !globalSlugs.has(slug)) {
+    if (!slug || !api || !cms.config.globals.some((global) => global.slug === slug)) {
       throw new HttpError(404, "not_found", "Unbekannter Einzeleintrag.");
     }
     const [action, versionId, versionAction] = rest;
@@ -559,13 +558,71 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     throw methodMismatch ? new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.") : new HttpError(404, "not_found", "Unbekannter Pfad.");
   }
 
+  /**
+   * Inhaltsmodell (nur Administratoren): /schema (Liste, anlegen), /schema/plan (Vorschau),
+   * /schema/log (Protokoll), /schema/<slug> (lesen, ändern, löschen), /schema/<slug>/plan, /schema/<slug>/log.
+   */
+  async function handleSchema(ctx: Context, method: string, rest: string[]): Promise<Response> {
+    const user = requireUser(ctx);
+    const [first, second] = rest;
+    const service = cms.schema;
+    if (rest.length === 0) {
+      if (method === "GET") {
+        return json({ available: service.available, problems: service.problems, docs: await service.list(user) });
+      }
+      if (method === "POST") {
+        const body = (await readJson(ctx.request)) as { definition?: unknown; allowDataLoss?: unknown };
+        const result = await service.save(user, body.definition, { allowDataLoss: body.allowDataLoss === true });
+        return json(result, 201);
+      }
+    } else if (first === "plan" && rest.length === 1 && method === "POST") {
+      const body = (await readJson(ctx.request)) as { definition?: unknown };
+      return json(await service.plan(user, body.definition));
+    } else if (first === "log" && rest.length === 1 && method === "GET") {
+      return json({ docs: await service.log(user, { limit: Number(ctx.url.searchParams.get("limit") ?? 50) }) });
+    } else if (first && rest.length === 1) {
+      if (method === "GET") {
+        return json(await service.get(user, first));
+      }
+      if (method === "PUT" || method === "PATCH") {
+        const body = (await readJson(ctx.request)) as { definition?: unknown; allowDataLoss?: unknown; expectedUpdatedAt?: unknown };
+        return json(
+          await service.save(user, body.definition, {
+            slug: first,
+            allowDataLoss: body.allowDataLoss === true,
+            ...(typeof body.expectedUpdatedAt === "string" ? { expectedUpdatedAt: body.expectedUpdatedAt } : {}),
+          }),
+        );
+      }
+      if (method === "DELETE") {
+        const confirm = ctx.url.searchParams.get("confirm") === "1";
+        return json(await service.remove(user, first, { confirm }));
+      }
+    } else if (first && rest.length === 2 && second === "plan") {
+      if (method === "POST") {
+        const body = (await readJson(ctx.request)) as { definition?: unknown };
+        return json(await service.plan(user, body.definition, { slug: first }));
+      }
+      if (method === "DELETE") {
+        return json(await service.planRemove(user, first));
+      }
+    } else if (first && rest.length === 2 && second === "log" && method === "GET") {
+      return json({ docs: await service.log(user, { slug: first, limit: Number(ctx.url.searchParams.get("limit") ?? 50) }) });
+    } else {
+      throw new HttpError(404, "not_found", "Unbekannter Pfad.");
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+  }
+
   async function route(ctx: Context): Promise<Response> {
     const method = ctx.request.method.toUpperCase();
     const [head, ...rest] = ctx.segments;
     switch (head) {
       case "openapi.json":
-        openApiCache ??= JSON.stringify(buildOpenApi(cms.config, { title: cms.auth.siteName, serverUrl: `${publicOrigin}${basePath}` }));
-        return new Response(openApiCache, { headers: { "content-type": "application/json; charset=utf-8" } });
+        if (openApiCache?.config !== cms.config) {
+          openApiCache = { config: cms.config, text: JSON.stringify(buildOpenApi(cms.config, { title: cms.auth.siteName, serverUrl: `${publicOrigin}${basePath}` })) };
+        }
+        return new Response(openApiCache.text, { headers: { "content-type": "application/json; charset=utf-8" } });
       case "auth":
         return handleAuth(ctx, method, rest);
       case "users":
@@ -582,9 +639,11 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         return handleMedia(ctx, method, rest);
       case "modules":
         return handleModule(ctx, method, rest[0], rest.slice(1));
+      case "schema":
+        return handleSchema(ctx, method, rest);
 
       default:
-        if (head && collectionSlugs.has(head)) {
+        if (head && cms.config.collections.some((collection) => collection.slug === head)) {
           return handleCollection(ctx, method, head, rest);
         }
         throw new HttpError(404, "not_found", "Unbekannter Pfad.");
@@ -606,6 +665,8 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         // Bilddateien: öffentlich, ohne Sitzung und ohne Anfragebegrenzung (eine Galerie lädt viele Dateien).
         return await serveFile(method, segments.slice(1));
       }
+      // Eigene Inhaltstypen: neuen Stand laden, falls sich die Struktur geändert hat.
+      await cms.ready();
       const mutating = method !== "GET" && method !== "HEAD" && method !== "OPTIONS";
       const ip = clientIp(request);
       const identity = await identify(request);

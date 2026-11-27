@@ -71,7 +71,8 @@ export function fieldSchema(definition: Field, mode: ValidationMode): z.ZodType 
     }
     case "select": {
       const values = definition.options.map(optionValue) as [string, ...string[]];
-      const option = z.enum(values);
+      // Optionen aus eigenen Inhaltstypen können (noch) leer sein: dann ist kein Wert gültig.
+      const option = values.length > 0 ? z.enum(values) : z.never();
       return definition.hasMany ? manyWithDefault(option, definition, mode, true) : scalar(definition, option, mode);
     }
     case "checkbox":

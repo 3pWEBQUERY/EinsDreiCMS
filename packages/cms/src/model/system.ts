@@ -1,6 +1,7 @@
 /**
  * Systemtabellen des Kerns: Benutzer, Sitzungen, Einmal-Token, App-Token,
- * Wiederherstellungscodes, Anmeldeprotokoll, Anfragebegrenzung, Änderungsstände.
+ * Wiederherstellungscodes, Anmeldeprotokoll, Anfragebegrenzung, Änderungsstände,
+ * eigene Inhaltstypen und das Protokoll ihrer Strukturänderungen.
  * Sie entstehen über dieselben Migrationen wie die Inhaltstypen.
  */
 import { quoteIdent, quoteLiteral } from "./naming.js";
@@ -19,6 +20,10 @@ export const MEDIA_FOLDERS_TABLE = "einsdrei_media_folders";
 export const MEDIA_TABLE = "einsdrei_media";
 /** Änderungszähler pro Inhaltstyp, Einzeleintrag und Mediathek (für Zwischenspeicher, prozessübergreifend). */
 export const CHANGES_TABLE = "einsdrei_changes";
+/** Eigene Inhaltstypen und Einzeleinträge, in der Verwaltung angelegt (Definition als JSON). */
+export const CONTENT_TYPES_TABLE = "einsdrei_content_types";
+/** Protokoll der Strukturänderungen an eigenen Inhaltstypen (ausgeführtes SQL, wer, wann). */
+export const SCHEMA_LOG_TABLE = "einsdrei_schema_log";
 
 export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   USERS_TABLE,
@@ -31,6 +36,8 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   MEDIA_FOLDERS_TABLE,
   MEDIA_TABLE,
   CHANGES_TABLE,
+  CONTENT_TYPES_TABLE,
+  SCHEMA_LOG_TABLE,
 ]);
 
 /** Arten von Einmal-Token (Einladung, Passwort zurücksetzen, zweiter Anmeldeschritt). */
@@ -181,7 +188,33 @@ export function buildSystemTables(roles: readonly string[]): TableModel[] {
     changes.column(column, `${CHANGES_TABLE}.${column.name}`);
   }
 
-  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media, changes].map(
+  const contentTypes = table(CONTENT_TYPES_TABLE, [
+    { name: "slug", type: "text", notNull: true },
+    { name: "kind", type: "text", notNull: true },
+    { name: "definition", type: "jsonb", notNull: true },
+    { name: "position", type: "integer", notNull: true, default: "0" },
+    { name: "author_id", type: "uuid", notNull: false },
+    createdAt,
+    { name: "updated_at", type: "timestamptz", notNull: true, default: "now()" },
+  ]);
+  contentTypes.index(["slug"], true);
+  contentTypes.foreignKey("author_id", USERS_TABLE, "set null");
+  contentTypes.check("kind", `${quoteIdent("kind")} IN ('collection', 'global')`);
+
+  const schemaLog = table(SCHEMA_LOG_TABLE, [
+    { name: "slug", type: "text", notNull: true },
+    { name: "action", type: "text", notNull: true },
+    { name: "changes", type: "jsonb", notNull: true, default: "'[]'::jsonb" },
+    { name: "statements", type: "jsonb", notNull: true, default: "'[]'::jsonb" },
+    { name: "author_id", type: "uuid", notNull: false },
+    createdAt,
+  ]);
+  schemaLog.index(["slug"], false);
+  schemaLog.index(["created_at"], false);
+  schemaLog.foreignKey("author_id", USERS_TABLE, "set null");
+  schemaLog.check("action", `${quoteIdent("action")} IN ('create', 'update', 'delete')`);
+
+  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media, changes, contentTypes, schemaLog].map(
     (builder) => builder.model,
   );
 }

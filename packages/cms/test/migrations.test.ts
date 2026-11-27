@@ -248,6 +248,8 @@ describe("Migrationen", () => {
       "einsdrei_media_folders",
       "einsdrei_media",
       "einsdrei_changes",
+      "einsdrei_content_types",
+      "einsdrei_schema_log",
       "faqs",
       "faqs_versions",
     ]);

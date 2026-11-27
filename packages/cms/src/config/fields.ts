@@ -57,6 +57,11 @@ export interface SelectOption<V extends string = string> {
 export interface SelectField<V extends string = string, M extends boolean = boolean> extends BaseField {
   readonly type: "select";
   readonly options: readonly (V | SelectOption<V>)[];
+  /**
+   * Optionen zur Laufzeit aus den eigenen Inhaltstypen (`collections`) oder Einzeleinträgen (`globals`),
+   * die in der Verwaltung angelegt sind; Wert ist der Slug. Nur in Blöcken (gespeichert als JSON).
+   */
+  readonly optionsFrom?: "collections" | "globals";
   /** Mehrfachauswahl. */
   readonly hasMany?: M;
   readonly index?: boolean;

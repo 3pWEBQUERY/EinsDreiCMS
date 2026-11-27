@@ -45,6 +45,7 @@ export {
   type CollectionAdmin,
   type CollectionConfig,
   type CollectionLabels,
+  type CustomTypesConfig,
   type GlobalConfig,
   type LocaleConfig,
   type LocalizationConfig,
@@ -98,6 +99,21 @@ export {
   type ScopedCms,
 } from "./data/client.js";
 export { changeKey, type ChangeListener, type ContentChange } from "./data/changes.js";
+export {
+  CUSTOM_FIELD_TYPES,
+  describeChanges,
+  topFieldName,
+  walkFields,
+  type CustomField,
+  type CustomFieldType,
+  type CustomLabel,
+  type CustomSelectOption,
+  type CustomSite,
+  type CustomTypeDefinition,
+  type DefinitionIssue,
+  type SchemaChange,
+} from "./custom/definition.js";
+export { SchemaService, type ContentTypeSummary, type SchemaActor, type SchemaLogEntry, type SchemaPlan } from "./custom/service.js";
 export type {
   CollectionApi,
   CountOptions,

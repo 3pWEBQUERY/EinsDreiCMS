@@ -10,6 +10,7 @@ import { ConfigError } from "../errors.js";
 import type { LocalizedText } from "../i18n/ui.js";
 import type { ModuleCollections, ModuleConfig, ModuleGlobals } from "../modules/define.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
+import type { CustomTypeDefinition } from "../custom/definition.js";
 import { optionValue, RESERVED_BLOCK_FIELDS, type BlockConfig, type BlocksField, type Field, type Fields } from "./fields.js";
 
 export interface CollectionLabels {
@@ -93,6 +94,16 @@ export interface CmsConfigInput<
   readonly media?: MediaConfig;
   /** Inhaltstyp für Weiterleitungen: Ändert sich die Adresse eines Eintrags, entsteht dort automatisch eine. */
   readonly redirects?: RedirectsConfig;
+  /** Eigene Inhaltstypen und Einzeleinträge, die Administratoren in der Verwaltung anlegen. */
+  readonly customTypes?: CustomTypesConfig;
+}
+
+export interface CustomTypesConfig {
+  /**
+   * Adresse auf der Website aus einem Pfad ohne Sprache (z. B. `/team/anna`) und der Sprache, etwa mit
+   * Sprachpräfix: `(path, locale) => localePath(locale, path)`. Standard: der Pfad unverändert.
+   */
+  readonly url?: (path: string, locale: string | undefined) => string;
 }
 
 /** Module (z. B. Blog, Formulare): ihre Inhaltstypen kommen zu denen des Projekts dazu. */
@@ -132,6 +143,14 @@ export interface CmsConfig<
   readonly redirects: RedirectsConfig | undefined;
   /** Eingetragene Module (Endpunkte, Hooks). Ihre Inhaltstypen stehen schon in `collections` und `globals`. */
   readonly modules: readonly ModuleConfig[];
+  readonly customTypes: { readonly url: (path: string, locale: string | undefined) => string };
+  /**
+   * Eigene Inhaltstypen und Einzeleinträge aus der Verwaltung, die im aktuellen Stand geladen sind
+   * (sie stehen auch in `collections` und `globals`). Leer, bis `cms.ready()` sie geladen hat.
+   */
+  readonly custom: readonly CustomTypeDefinition[];
+  /** Slugs aus dem Code (Projekt und Module); eigene Typen dürfen sie nicht verwenden. */
+  readonly codeSlugs: ReadonlySet<string>;
   /** Abgeleitetes Datenbankmodell (Tabellen, Spalten, Speicherplan pro Feld). */
   readonly model: BuiltModel;
 }
@@ -182,17 +201,85 @@ export function defineConfig<
   if (!(session.idleHours > 0 && session.maxDays > 0 && session.idleHours <= session.maxDays * 24)) {
     throw new ConfigError("Sitzungsdauer: idleHours und maxDays müssen positiv sein, idleHours höchstens maxDays × 24.");
   }
-  const model = buildSchemaModel(collections, globals, Object.keys(roles));
+  const resolved = resolveOptionsFrom(collections, globals, []);
+  const model = buildSchemaModel(resolved.collections, resolved.globals, Object.keys(roles));
   return {
-    collections,
-    globals,
+    collections: resolved.collections as unknown as typeof collections,
+    globals: resolved.globals as unknown as typeof globals,
     localization: input.localization,
     roles,
     session,
     media: { access: { ...DEFAULT_MEDIA_ACCESS, ...input.media?.access } },
     redirects: input.redirects,
     modules,
+    customTypes: { url: input.customTypes?.url ?? ((path) => path) },
+    custom: [],
+    codeSlugs: new Set([...collections, ...globals].map((entity) => entity.slug)),
     model,
+  };
+}
+
+/**
+ * Stand aus dem Code plus eigene Inhaltstypen (aus der Verwaltung): prüft alles zusammen und leitet das
+ * Datenbankmodell neu ab. `config` ist der Stand aus `defineConfig` (ohne eigene Typen).
+ */
+export function extendConfig<C extends CmsConfig>(
+  config: C,
+  custom: readonly { definition: CustomTypeDefinition; entity: CollectionConfig | GlobalConfig }[],
+): C {
+  const codeCollections = config.collections.filter((entity) => config.codeSlugs.has(entity.slug));
+  const codeGlobals = config.globals.filter((entity) => config.codeSlugs.has(entity.slug));
+  const extraCollections = custom.flatMap((entry) => (entry.entity.kind === "collection" ? [entry.entity] : []));
+  const extraGlobals = custom.flatMap((entry) => (entry.entity.kind === "global" ? [entry.entity] : []));
+  const definitions = custom.map((entry) => entry.definition);
+  const resolved = resolveOptionsFrom([...codeCollections, ...extraCollections], [...codeGlobals, ...extraGlobals], definitions);
+  validateConfig(resolved.collections, resolved.globals, config.localization);
+  validateRedirects(resolved.collections, config.redirects);
+  const model = buildSchemaModel(resolved.collections, resolved.globals, Object.keys(config.roles));
+  return { ...config, collections: resolved.collections, globals: resolved.globals, custom: definitions, model };
+}
+
+/** Auswahlfelder mit `optionsFrom` erhalten die eigenen Inhaltstypen bzw. Einzeleinträge als Optionen. */
+function resolveOptionsFrom(
+  collections: readonly CollectionConfig[],
+  globals: readonly GlobalConfig[],
+  custom: readonly CustomTypeDefinition[],
+): { collections: CollectionConfig[]; globals: GlobalConfig[] } {
+  const optionsFor = (source: "collections" | "globals") =>
+    custom
+      .filter((definition) => definition.kind === (source === "collections" ? "collection" : "global"))
+      .map((definition) => ({ value: definition.slug, label: source === "collections" ? definition.labels.plural : definition.labels.singular }));
+  const patch = (fields: Fields): Fields => {
+    let changed = false;
+    const result: Record<string, Field> = {};
+    for (const [name, definition] of Object.entries(fields)) {
+      let next: Field = definition;
+      if (definition.type === "select" && definition.optionsFrom) {
+        next = { ...definition, options: optionsFor(definition.optionsFrom) };
+      } else if (definition.type === "group" || definition.type === "list") {
+        const inner = patch(definition.fields);
+        next = inner === definition.fields ? definition : { ...definition, fields: inner };
+      } else if (definition.type === "blocks") {
+        const blocks = definition.blocks.map((block) => {
+          const inner = patch(block.fields);
+          return inner === block.fields ? block : { ...block, fields: inner };
+        });
+        next = blocks.every((block, index) => block === definition.blocks[index]) ? definition : { ...definition, blocks };
+      }
+      changed ||= next !== definition;
+      result[name] = next;
+    }
+    return changed ? result : fields;
+  };
+  return {
+    collections: collections.map((entity) => {
+      const fields = patch(entity.fields);
+      return fields === entity.fields ? entity : { ...entity, fields };
+    }),
+    globals: globals.map((entity) => {
+      const fields = patch(entity.fields);
+      return fields === entity.fields ? entity : { ...entity, fields };
+    }),
   };
 }
 
@@ -242,7 +329,7 @@ const LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const ROLE_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /** Slugs, die als Pfade der REST-Schnittstelle belegt sind. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events", "media", "modules", "files"]);
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events", "media", "modules", "files", "schema"]);
 
 /** Namen, die das System für eigene Spalten verwendet. */
 export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([
@@ -424,6 +511,15 @@ function validateField(definition: Field, path: string, ctx: FieldContext): void
       }
       return;
     case "select": {
+      if (definition.optionsFrom) {
+        if (!ctx.insideBlock) {
+          throw new ConfigError(`Feld «${path}»: «optionsFrom» ist nur in Blöcken möglich.`);
+        }
+        if (definition.defaultValue !== undefined) {
+          throw new ConfigError(`Feld «${path}»: Mit «optionsFrom» gibt es keinen Standardwert.`);
+        }
+        return;
+      }
       if (definition.options.length === 0) {
         throw new ConfigError(`Feld «${path}»: Auswahl braucht mindestens eine Option.`);
       }
