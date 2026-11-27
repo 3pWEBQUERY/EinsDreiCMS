@@ -50,6 +50,7 @@ export {
   type LocalizationConfig,
   type MediaConfig,
 } from "./config/define.js";
+export { clientFields, clientSchema, type ClientEntitySchema } from "./config/client.js";
 export {
   field,
   RESERVED_BLOCK_FIELDS,
@@ -122,6 +123,7 @@ export type {
 export {
   CmsError,
   ConfigError,
+  EditConflictError,
   ForbiddenError,
   MigrationError,
   NotFoundError,

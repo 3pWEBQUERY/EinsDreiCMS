@@ -50,6 +50,10 @@ export function errorResponse(error: unknown, onError?: (error: unknown) => void
         return json(body("not_found", error.message), 404);
       case "conflict":
         return json(body("conflict", error.message), 409);
+      case "edit_conflict": {
+        const current = (error as { current?: { updatedAt: Date; updatedBy: string | null } }).current;
+        return json({ error: { code: "edit_conflict", message: error.message, current } }, 409);
+      }
       case "rate_limited": {
         const retry = (error as { retryAfterSeconds?: number }).retryAfterSeconds ?? 60;
         return json(body("rate_limited", error.message), 429, { "retry-after": String(retry) });

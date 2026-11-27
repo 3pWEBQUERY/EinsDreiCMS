@@ -8,6 +8,7 @@ import { column, type Executor, type Row } from "./executor.js";
 import { assembleDocs, type LocaleContext } from "./read.js";
 import {
   applySnapshot,
+  assertVersion,
   listVersions,
   loadVersion,
   localeKey,
@@ -117,6 +118,7 @@ export class GlobalStore implements GlobalApi<Fields> {
         // Verhindert, dass zwei gleichzeitige erste Speicherungen zwei Zeilen anlegen wollen.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${plan.table}))`);
         const row = await this.row(tx, true);
+        await assertVersion(this.ctx, tx, row, args.expectedUpdatedAt);
         const working = row ? await workingData(this.ctx, tx, row, locale) : { data: emptyData(fields), draft: undefined };
         const merged = mergeData(fields, working.data, args.data);
         const id = row ? (row.id as string) : uuidv7();

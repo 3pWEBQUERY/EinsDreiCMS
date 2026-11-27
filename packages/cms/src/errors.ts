@@ -14,6 +14,7 @@ export type ErrorCode =
   | "forbidden"
   | "rate_limited"
   | "conflict"
+  | "edit_conflict"
   | "migration";
 
 /** Basisklasse aller Fehler des Kerns. */
@@ -90,6 +91,21 @@ export class RateLimitError extends CmsError {
 /** Aktion ist im aktuellen Zustand nicht möglich (z. B. endgültig löschen, ohne im Papierkorb zu sein). */
 export class StateError extends CmsError {
   override readonly code = "conflict";
+}
+
+/**
+ * Der Eintrag wurde seit dem Laden von jemand anderem geändert (Versionsstand weicht ab).
+ * Der Editor zeigt den Konflikt, statt fremde Änderungen still zu überschreiben.
+ */
+export class EditConflictError extends CmsError {
+  override readonly code = "edit_conflict";
+
+  constructor(
+    message: string,
+    readonly current: { updatedAt: Date; updatedBy: string | null },
+  ) {
+    super(message);
+  }
 }
 
 /** Migrationen fehlen, wurden verändert oder enthalten ungewollten Datenverlust. */

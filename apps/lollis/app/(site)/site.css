@@ -176,7 +176,7 @@ a {
 
 .l-header {
   position: sticky;
-  top: 0;
+  top: var(--ed-live-offset, 0px);
   z-index: 20;
   background: var(--bg);
   border-bottom: var(--border) solid var(--line);

@@ -1,11 +1,28 @@
 /**
- * Daten für die öffentliche Seite. Gelesen wird immer mit den Rechten eines Besuchers
- * (cms.as(null)): nur Veröffentlichtes, nie Entwürfe.
+ * Daten für die öffentliche Seite. Besucher lesen mit `cms.as(null)`: nur Veröffentlichtes.
+ * Angemeldete Bearbeitende sehen den Arbeitsstand (Entwürfe) und erhalten den Live-Editor.
  */
+import { createMarker, getEditorUser } from "@einsdrei/cms-editor";
 import { cache } from "react";
 import { cms } from "../cms";
 
 const visitor = () => cms.as(null);
+
+/** Angemeldete Person mit Zugang zur Verwaltung, sonst `null` (Besucher). Einmal pro Anfrage. */
+export const getEditor = cache(() => getEditorUser(cms));
+
+/** Markierungen für den Live-Editor – für Besucher leer. */
+export const getMarker = cache(async () => createMarker((await getEditor()) !== null));
+
+async function reader() {
+  const user = await getEditor();
+  return { api: user ? cms.as(user) : visitor(), staff: user !== null };
+}
+
+/** Für Bearbeitende: Einträge mit offenem Entwurf im Arbeitsstand zeigen. */
+async function working<D extends { id: string; hasDraft: boolean }>(docs: D[], load: (id: string) => Promise<D | null>): Promise<D[]> {
+  return Promise.all(docs.map(async (doc) => (doc.hasDraft ? ((await load(doc.id)) ?? doc) : doc)));
+}
 
 /** Heutiges Datum in der Schweiz (YYYY-MM-DD) – massgebend für «Diese Woche». */
 export function today(): string {
@@ -13,12 +30,14 @@ export function today(): string {
 }
 
 export const getSite = cache(async () => {
-  const globals = visitor().globals;
+  const { api, staff } = await reader();
+  const globals = api.globals;
+  const options = { draft: staff };
   const [company, promotions, navigation, ageGate] = await Promise.all([
-    globals.company.get(),
-    globals.promotions.get(),
-    globals.navigation.get(),
-    globals["age-gate"].get(),
+    globals.company.get(options),
+    globals.promotions.get(options),
+    globals.navigation.get(options),
+    globals["age-gate"].get(options),
   ]);
   return { company, promotions, navigation, ageGate };
 });
@@ -26,8 +45,10 @@ export const getSite = cache(async () => {
 export type Site = Awaited<ReturnType<typeof getSite>>;
 
 export const getPage = cache(async (slug: string) => {
-  const result = await visitor().collections.pages.find({ where: { slug: { equals: slug } }, limit: 1 });
-  return result.docs[0] ?? null;
+  const { api, staff } = await reader();
+  const result = await api.collections.pages.find({ where: { slug: { equals: slug } }, limit: 1 });
+  const doc = result.docs[0] ?? null;
+  return doc && staff ? ((await api.collections.pages.findById(doc.id, { draft: true })) ?? doc) : doc;
 });
 
 export type Page = NonNullable<Awaited<ReturnType<typeof getPage>>>;
@@ -38,19 +59,21 @@ export async function getProfiles(show: "current" | "upcoming", limit: number | 
     show === "current"
       ? { and: [{ "presence.from": { lte: day } }, { "presence.until": { gte: day } }] }
       : { or: [{ "presence.from": { gt: day } }, { and: [{ "presence.announce": { equals: true } }, { "presence.from": { exists: false } }] }] };
-  const result = await visitor().collections.profiles.find({
+  const { api, staff } = await reader();
+  const result = await api.collections.profiles.find({
     where,
     sort: show === "current" ? ["name"] : ["presence.from", "name"],
     ...(limit ? { limit } : { pagination: false }),
   });
-  return result.docs;
+  return staff ? working(result.docs, (id) => api.collections.profiles.findById(id, { draft: true })) : result.docs;
 }
 
 export type Profile = Awaited<ReturnType<typeof getProfiles>>[number];
 
 export async function getTestimonials(limit: number | null) {
-  const result = await visitor().collections.testimonials.find({ sort: ["order", "createdAt"], ...(limit ? { limit } : { pagination: false }) });
-  return result.docs;
+  const { api, staff } = await reader();
+  const result = await api.collections.testimonials.find({ sort: ["order", "createdAt"], ...(limit ? { limit } : { pagination: false }) });
+  return staff ? working(result.docs, (id) => api.collections.testimonials.findById(id, { draft: true })) : result.docs;
 }
 
 /** Status einer Profilkarte: «Diese Woche», «Ab 2. Dezember», «Demnächst» – oder nichts (nicht eingeplant). */
@@ -72,23 +95,28 @@ export function telHref(phone: string): string {
 }
 
 export async function getServices() {
-  const result = await visitor().collections.services.find({ sort: ["order", "name"], pagination: false });
-  return result.docs;
+  const { api, staff } = await reader();
+  const result = await api.collections.services.find({ sort: ["order", "name"], pagination: false });
+  return staff ? working(result.docs, (id) => api.collections.services.findById(id, { draft: true })) : result.docs;
 }
 
 export async function getFaqs() {
-  const result = await visitor().collections.faqs.find({ sort: ["order", "createdAt"], pagination: false });
-  return result.docs;
+  const { api, staff } = await reader();
+  const result = await api.collections.faqs.find({ sort: ["order", "createdAt"], pagination: false });
+  return staff ? working(result.docs, (id) => api.collections.faqs.findById(id, { draft: true })) : result.docs;
 }
 
 export async function getJobs() {
-  const result = await visitor().collections.jobs.find({ sort: ["order", "createdAt"], pagination: false });
-  return result.docs;
+  const { api, staff } = await reader();
+  const result = await api.collections.jobs.find({ sort: ["order", "createdAt"], pagination: false });
+  return staff ? working(result.docs, (id) => api.collections.jobs.findById(id, { draft: true })) : result.docs;
 }
 
 export const getProfile = cache(async (slug: string) => {
-  const result = await visitor().collections.profiles.find({ where: { slug: { equals: slug } }, limit: 1 });
-  return result.docs[0] ?? null;
+  const { api, staff } = await reader();
+  const result = await api.collections.profiles.find({ where: { slug: { equals: slug } }, limit: 1 });
+  const doc = result.docs[0] ?? null;
+  return doc && staff ? ((await api.collections.profiles.findById(doc.id, { draft: true })) ?? doc) : doc;
 });
 
 /** Weiterleitung für eine alte Adresse (ohne Schrägstrich am Ende). */

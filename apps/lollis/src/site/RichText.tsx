@@ -74,9 +74,27 @@ function renderNode(node: RichTextNode, headingOffset: number): ReactNode {
 }
 
 /** Rich-Text aus dem CMS als HTML, ohne innerHTML. `headingOffset` verschiebt Überschriftenebenen. */
-export function RichText({ value, className, headingOffset = 0 }: { value: RichTextDocument | null; className?: string; headingOffset?: number }) {
-  if (!value) {
+export function RichText({
+  value,
+  className,
+  headingOffset = 0,
+  mark,
+  editable = false,
+}: {
+  value: RichTextDocument | null;
+  className?: string;
+  headingOffset?: number;
+  /** Markierung für den Live-Editor. */
+  mark?: Record<string, string>;
+  /** Im Bearbeiten-Modus auch leer darstellen (mit Platzhalter). */
+  editable?: boolean;
+}) {
+  if (!value && !editable) {
     return null;
   }
-  return <div className={className ?? "l-prose"}>{renderNodes(value.content, headingOffset)}</div>;
+  return (
+    <div className={className ?? "l-prose"} {...mark}>
+      {value ? renderNodes(value.content, headingOffset) : null}
+    </div>
+  );
 }

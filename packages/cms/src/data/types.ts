@@ -147,6 +147,11 @@ export interface UpdateArgs<F extends Fields> {
    */
   status?: Status;
   locale?: string;
+  /**
+   * Versionsstand, den der Bearbeiter geladen hat (`updatedAt`). Weicht er ab, hat inzwischen
+   * jemand anderes gespeichert: `EditConflictError` statt stillem Überschreiben.
+   */
+  expectedUpdatedAt?: Date | string;
 }
 
 export interface CountOptions<F extends Fields> {
@@ -185,6 +190,8 @@ export interface GlobalUpdateArgs<F extends Fields> {
   data: InputData<F>;
   status?: Status;
   locale?: string;
+  /** Wie bei `UpdateArgs`: erwarteter Versionsstand; `null` = noch nie gespeichert. */
+  expectedUpdatedAt?: Date | string | null;
 }
 
 export interface GlobalGetOptions extends LocaleOptions {

@@ -6,13 +6,18 @@ import { TextField } from "./TextField.js";
 
 interface Props {
   apiPath: string;
-  next: string;
+  /** Ziel nach der Anmeldung (Seitenwechsel). */
+  next?: string;
+  /** Statt Seitenwechsel: z. B. erneute Anmeldung im Live-Editor, ohne Eingaben zu verlieren. */
+  onSuccess?: () => void;
+  /** E-Mail vorbelegen (erneute Anmeldung). */
+  email?: string;
 }
 
 type Step = { kind: "password" } | { kind: "twoFactor"; challenge: string };
 
 /** Anmeldung mit E-Mail und Passwort, bei Bedarf mit zweitem Schritt (Code aus der Authenticator-App). */
-export function LoginForm({ apiPath, next }: Props) {
+export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
   const [step, setStep] = useState<Step>({ kind: "password" });
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
@@ -56,6 +61,11 @@ export function LoginForm({ apiPath, next }: Props) {
         return;
       }
     }
+    if (onSuccess) {
+      setStep({ kind: "password" });
+      onSuccess();
+      return;
+    }
     window.location.assign(next);
   }
 
@@ -68,7 +78,16 @@ export function LoginForm({ apiPath, next }: Props) {
       ) : null}
       {step.kind === "password" ? (
         <>
-          <TextField label="E-Mail" name="email" type="email" autoComplete="username" required autoFocus error={issueFor(issues, "email")} />
+          <TextField
+            label="E-Mail"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            autoFocus={!email}
+            defaultValue={email}
+            error={issueFor(issues, "email")}
+          />
           <TextField label="Passwort" name="password" type="password" autoComplete="current-password" required revealable />
         </>
       ) : (

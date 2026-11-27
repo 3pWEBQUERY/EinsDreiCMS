@@ -10,7 +10,7 @@ import type { Cms } from "../data/client.js";
 import type { CollectionApi, FindOptions, GlobalApi, Status } from "../data/types.js";
 import { RateLimiter } from "../auth/rate-limit.js";
 import type { Fields } from "../config/fields.js";
-import { RateLimitError, UnauthorizedError } from "../errors.js";
+import { isCmsError, RateLimitError, UnauthorizedError } from "../errors.js";
 import {
   clearCookie,
   errorResponse,
@@ -349,6 +349,7 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
             data: (body.data ?? {}) as never,
             ...(body.status ? { status: body.status as Status } : {}),
             ...(typeof body.locale === "string" ? { locale: body.locale } : {}),
+            ...(typeof body.expectedUpdatedAt === "string" ? { expectedUpdatedAt: body.expectedUpdatedAt } : {}),
           }),
         );
       }
@@ -408,6 +409,9 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
           data: (body.data ?? {}) as never,
           ...(body.status ? { status: body.status as Status } : {}),
           ...(typeof body.locale === "string" ? { locale: body.locale } : {}),
+          ...(typeof body.expectedUpdatedAt === "string" || body.expectedUpdatedAt === null
+            ? { expectedUpdatedAt: body.expectedUpdatedAt }
+            : {}),
         }),
       );
     }
@@ -576,7 +580,17 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       if (!limit.allowed) {
         throw new RateLimitError("Zu viele Anfragen. Bitte kurz warten.", limit.retryAfterSeconds);
       }
-      const response = await route({ request, url, segments, identity, ip });
+      let response: Response;
+      try {
+        response = await route({ request, url, segments, identity, ip });
+      } catch (error) {
+        // Ohne Anmeldung fehlt beim Schreiben nicht das Recht, sondern die Anmeldung (abgelaufenes
+        // Cookie hat der Browser schon verworfen): 401, damit Editor und Apps zur Anmeldung führen.
+        if (mutating && !identity.user && !isAuthRoute && isCmsError(error) && error.code === "forbidden") {
+          throw new UnauthorizedError("Nicht angemeldet. Bitte anmelden.");
+        }
+        throw error;
+      }
       if (identity.staleCookie && !response.headers.has("set-cookie")) {
         response.headers.append("set-cookie", clearCookie(SESSION_COOKIE, secureCookies));
       }

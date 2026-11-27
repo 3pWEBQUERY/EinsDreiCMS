@@ -167,7 +167,16 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       "application/json": {
         schema: {
           type: "object",
-          properties: { data: { $ref: `#/components/schemas/${name}Input` }, status, locale: { type: "string" } },
+          properties: {
+            data: { $ref: `#/components/schemas/${name}Input` },
+            status,
+            locale: { type: "string" },
+            expectedUpdatedAt: nullable({
+              type: "string",
+              format: "date-time",
+              description: "Geladener Versionsstand (updatedAt). Weicht er ab: 409 edit_conflict statt Überschreiben.",
+            }),
+          },
           required: ["data"],
         },
       },

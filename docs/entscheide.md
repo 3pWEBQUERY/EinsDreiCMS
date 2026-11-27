@@ -2,6 +2,19 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 27.11.2026 – Etappe 4: Live-Bearbeitung
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Kein Editor-Code für Besucher | Markierungen (`data-ed-*`) entstehen nur, wenn eine angemeldete Person mit Zugang zur Verwaltung die Seite aufruft (`createMarker(on)`). Der Editor steckt in einem eigenen Paket `@einsdrei/cms-editor` und wird erst im Browser von Bearbeitenden nachgeladen (eigener Chunk, auch das CSS). | PRD: Besucher erhalten nichts davon ausgeliefert. Browser-Test prüft HTML und alle ausgelieferten Skripte. |
+| Bearbeiten an Ort und Stelle | Einfacher Text direkt im DOM (`contenteditable="plaintext-only"`), Rich-Text mit einem eingeblendeten Tiptap-Editor an derselben Stelle, Bilder über die Medienauswahl der Verwaltung. Nach Änderungen, die mehr als Text betreffen (Blöcke, Bilder, Seitenleiste), stellt der Server die Seite nach dem Sichern neu dar (`router.refresh()`). | Die Seite bleibt ein Server-Rendering; Blöcke laden ihre Daten selbst. Text erscheint sofort, alles Übrige nach dem Sichern im echten Design. |
+| Sichern | Automatisch 0,7 s nach der letzten Eingabe als Entwurf, nur die geänderten Felder. Bei Verbindungsfehlern erneut nach 2/4/8/15 s und sobald der Browser wieder online ist. Eingaben bleiben im Browser, bis der Server sie angenommen hat. | PRD: laufend als Entwurf sichern; keine Eingabe geht verloren. |
+| Konflikte | Jede Speicherung schickt den zuletzt gesehenen Stand (`expectedUpdatedAt`). Weicht er ab, antwortet der Server mit 409 `edit_conflict` und nennt, wer zuletzt gespeichert hat. Die Person wählt: neu laden (eigene Änderungen verwerfen) oder eigene Fassung übernehmen. | PRD: Versionsstand vergleichen, Konflikt anzeigen; kein Echtzeit-Mitbearbeiten. |
+| Sitzung abgelaufen | Schreiben ohne gültige Anmeldung ergibt 401 (auch wenn der Browser das abgelaufene Cookie schon verworfen hat; vorher 403). Der Editor zeigt die Anmeldung im Dialog; danach gehen die gemerkten Änderungen raus. | PRD: Sitzung abgelaufen, ohne dass Eingaben verloren gehen. |
+| Arbeitsstand für Bearbeitende | Angemeldete Bearbeitende sehen auf der Seite ihren Arbeitsstand (Entwürfe), Besucher den veröffentlichten. Bearbeitende sehen keinen Altershinweis. | Man bearbeitet, was man sieht. |
+| Blöcke ohne Inhalt | Blöcke, die für Besucher nichts zeigen (Happy Hour ausgeschaltet, noch keine Kundenstimmen oder Fragen), erscheinen für Bearbeitende als Hinweis mit dem Grund. | Sonst lässt sich der Block auf der Seite weder auswählen noch entfernen. |
+| Werkzeuge pro Projekt | `EditorMount` nimmt projekteigene Werkzeuge (`tools`), die als Seitenleiste erscheinen. lollis.ch: «Wochenplan» – Profil mit einem Klick dieser Woche, nächster Woche oder «Demnächst» zuordnen; wer veröffentlichen darf, bringt es sofort auf die Seite, sonst entsteht ein Entwurf. | Auftrag lollis.ch: wöchentlicher Profilwechsel in wenigen Klicks direkt auf der Seite. |
+
 ## 27.11.2026 – Etappe 3 (bis zum Checkpoint Startseite)
 
 | Thema | Entscheid | Begründung |

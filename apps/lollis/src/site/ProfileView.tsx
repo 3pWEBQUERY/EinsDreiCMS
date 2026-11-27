@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { GalleryControls } from "./GalleryControls";
 import { Picture } from "./Picture";
 import { RichText } from "./RichText";
+import type { Marker } from "@einsdrei/cms-editor";
 import { presenceLabel, telHref, today, type Profile, type Site } from "./data";
 
 type FullProfile = Profile;
@@ -65,17 +66,21 @@ export function profileMetadata(profile: FullProfile): Metadata {
   };
 }
 
-export function ProfileView({ profile, site }: { profile: FullProfile; site: Site }) {
-  const images: MediaRef[] = [profile.portrait, ...profile.gallery.map((item) => item.image)].filter((image): image is MediaRef => image !== null);
-  // Hauptbild nicht doppelt zeigen, falls es auch in der Galerie steht.
-  const unique = images.filter((image, index) => images.findIndex((other) => other.id === image.id) === index);
+export function ProfileView({ profile, site, mark }: { profile: FullProfile; site: Site; mark: Marker }) {
+  const ref = { collection: "profiles", id: profile.id };
+  // Hauptbild und Galerie mit ihrem Feldpfad (für den Live-Editor); Hauptbild nicht doppelt zeigen.
+  const images: { image: MediaRef; path: string }[] = [
+    ...(profile.portrait ? [{ image: profile.portrait, path: "portrait" }] : []),
+    ...profile.gallery.flatMap((item, index) => (item.image ? [{ image: item.image, path: `gallery.${String(index)}.image` }] : [])),
+  ];
+  const unique = images.filter((entry, index) => images.findIndex((other) => other.image.id === entry.image.id) === index);
   const details = DETAILS.map((detail) => ({ ...detail, value: detailValue(profile.details[detail.key], detail.unit) })).filter((detail) => detail.value !== null);
   const presence = presenceText(profile);
   const upcoming = profile.presence.from !== null && profile.presence.from > today();
   const phone = site.company.phone;
   const trackId = "l-profile-gallery";
   return (
-    <article className="l-profile">
+    <article className="l-profile" {...mark.entry(ref, { primary: true, label: profile.name ?? "Profil" })}>
       <a className="l-back" href={upcoming || profile.presence.announce ? "/demnaechst" : "/girls"}>
         <ArrowLeft className="l-icon l-icon--sm" aria-hidden />
         {upcoming || profile.presence.announce ? "Girls demnächst" : "Girls diese Woche"}
@@ -83,9 +88,9 @@ export function ProfileView({ profile, site }: { profile: FullProfile; site: Sit
       <div className="l-profile__layout">
         <div className="l-profile__media">
           <ul className="l-profile__gallery" id={trackId} tabIndex={0} aria-label={`Fotos von ${profile.name ?? ""}`}>
-            {unique.map((image, index) => (
-              <li key={image.id} className="l-profile__slide">
-                <Picture image={image} sizes="(min-width: 960px) 560px, 100vw" className="l-profile__image" priority={index === 0} />
+            {unique.map((entry, index) => (
+              <li key={entry.image.id} className="l-profile__slide" {...mark.field(ref, entry.path)}>
+                <Picture image={entry.image} sizes="(min-width: 960px) 560px, 100vw" className="l-profile__image" priority={index === 0} />
               </li>
             ))}
           </ul>
@@ -93,8 +98,14 @@ export function ProfileView({ profile, site }: { profile: FullProfile; site: Sit
         </div>
         <div className="l-profile__info">
           {presenceLabel(profile) ? <p className="l-label">{presenceLabel(profile)}</p> : null}
-          <h1 className="l-profile__name">{profile.name}</h1>
-          {profile.tagline ? <p className="l-profile__tagline">{profile.tagline}</p> : null}
+          <h1 className="l-profile__name" {...mark.field(ref, "name", { placeholder: "Name" })}>
+            {profile.name}
+          </h1>
+          {profile.tagline || mark.on ? (
+            <p className="l-profile__tagline" {...mark.field(ref, "tagline", { placeholder: "Kurzbeschreibung (optional)" })}>
+              {profile.tagline}
+            </p>
+          ) : null}
           {presence ? <p className="l-profile__presence">{`Anwesend ${presence}`}</p> : null}
           {phone ? (
             <div className="l-profile__call">
@@ -105,7 +116,7 @@ export function ProfileView({ profile, site }: { profile: FullProfile; site: Sit
               {site.company.phoneNote ? <p className="l-muted">{site.company.phoneNote}</p> : null}
             </div>
           ) : null}
-          <RichText value={profile.description} />
+          <RichText value={profile.description} mark={mark.field(ref, "description", { placeholder: "Text (optional)" })} editable={mark.on} />
           {details.length > 0 ? (
             <section aria-labelledby="l-profile-details">
               <h2 className="l-label" id="l-profile-details">

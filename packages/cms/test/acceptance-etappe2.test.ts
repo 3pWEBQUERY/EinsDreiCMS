@@ -102,6 +102,6 @@ describe("Abnahme Etappe 2: Redakteur ohne Veröffentlichungsrecht", () => {
     const visitor = createClient(createRestHandler(testCms(config, database.pool)), { ip: "198.51.100.3" });
     const list = await visitor.request("GET", "/pages");
     expect((list.body as { docs: { status: string }[] }).docs.every((doc) => doc.status === "published")).toBe(true);
-    expect((await visitor.request("POST", "/pages", { data: { title: "x", slug: "x" } })).status).toBe(403);
+    expect((await visitor.request("POST", "/pages", { data: { title: "x", slug: "x" } })).status).toBe(401); // ohne Anmeldung: anmelden, nicht «keine Berechtigung»
   });
 });

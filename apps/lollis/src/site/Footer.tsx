@@ -1,3 +1,4 @@
+import type { Marker } from "@einsdrei/cms-editor";
 import { telHref, type Site } from "./data";
 
 export function OpeningHours({ hours }: { hours: Site["company"]["openingHours"] }) {
@@ -31,11 +32,11 @@ export function Address({ company }: { company: Site["company"] }) {
   );
 }
 
-export function Footer({ site }: { site: Site }) {
+export function Footer({ site, mark }: { site: Site; mark: Marker }) {
   const { company, navigation } = site;
   return (
     <footer className="l-footer">
-      <div className="l-footer__inner">
+      <div className="l-footer__inner" {...mark.entry({ global: "company" }, { label: "Firmendaten" })}>
         <div className="l-footer__brand">
           <a className="l-logo" href="/">
             {company.name ?? "Lollis"}

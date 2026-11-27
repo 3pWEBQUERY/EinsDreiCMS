@@ -2,14 +2,19 @@ import { Phone } from "lucide-react";
 import { MenuToggle } from "./MenuToggle";
 import { NavList } from "./NavList";
 import { ThemeToggle } from "./ThemeToggle";
+import type { Marker } from "@einsdrei/cms-editor";
 import { telHref, type Site } from "./data";
 
-export function Header({ site }: { site: Site }) {
+export function Header({ site, mark }: { site: Site; mark: Marker }) {
   const { company, navigation, promotions } = site;
   const navId = "l-main-nav";
   return (
     <header className="l-header">
-      {promotions.notice ? <p className="l-notice">{promotions.notice}</p> : null}
+      {promotions.notice || mark.on ? (
+        <p className="l-notice" {...mark.field({ global: "promotions" }, "notice", { placeholder: "Hinweis (optional)" })}>
+          {promotions.notice}
+        </p>
+      ) : null}
       <div className="l-header__bar">
         <a className="l-logo" href="/" aria-label={`${company.name ?? "Lollis"} – Startseite`}>
           {company.name ?? "Lollis"}

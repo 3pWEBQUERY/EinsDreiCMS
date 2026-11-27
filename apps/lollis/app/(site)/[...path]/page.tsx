@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { Blocks } from "../../../blocks/render";
 import { ProfileView, profileMetadata } from "../../../src/site/ProfileView";
-import { getPage, getProfile, getRedirect, getSite, type Page } from "../../../src/site/data";
+import { getMarker, getPage, getProfile, getRedirect, getSite, type Page } from "../../../src/site/data";
 
 interface Props {
   params: Promise<{ path: string[] }>;
@@ -56,16 +56,23 @@ export default async function SitePage({ params }: Props) {
     }
     notFound();
   }
-  const site = await getSite();
+  const [site, mark] = await Promise.all([getSite(), getMarker()]);
   if (found.kind === "profile") {
-    return <ProfileView profile={found.profile} site={site} />;
+    return <ProfileView profile={found.profile} site={site} mark={mark} />;
   }
   const { page } = found;
+  const ref = { collection: "pages", id: page.id };
   return (
     <>
       <header className="l-page-head">
-        <h1 className="l-page-head__title">{page.title}</h1>
-        {page.intro ? <p className="l-page-head__intro">{page.intro}</p> : null}
+        <h1 className="l-page-head__title" {...mark.field(ref, "title", { placeholder: "Titel" })}>
+          {page.title}
+        </h1>
+        {page.intro || mark.on ? (
+          <p className="l-page-head__intro" {...mark.field(ref, "intro", { placeholder: "Einleitung (optional)" })}>
+            {page.intro}
+          </p>
+        ) : null}
       </header>
       <Blocks page={page} site={site} hasTitle />
     </>

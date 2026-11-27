@@ -125,6 +125,14 @@ describe("REST-Schnittstelle", () => {
     expect(result.body).toMatchObject({ error: { message: expect.stringContaining("abgelaufen") as unknown } });
   });
 
+  it("meldet Schreiben ohne Anmeldung mit 401 (Cookie schon verworfen), Lesen bleibt erlaubt", async () => {
+    const client = createClient(handler);
+    const result = await client.request("POST", "/faq-items", { data: { question: "?" } });
+    expect(result.status).toBe(401);
+    expect(result.body).toMatchObject({ error: { code: "unauthorized" } });
+    expect((await client.request("GET", "/faq-items")).status).toBe(200);
+  });
+
   it("meldet Apps mit Zugriffstoken an (auch mit Zwei-Faktor) und widerruft es beim Abmelden", async () => {
     const browser = await loggedIn("192.0.2.20");
     const setup = (await browser.request("POST", "/auth/2fa/setup")).body as { secret: string };

@@ -22,6 +22,7 @@ import { emptyData, mergeData, type Data } from "./values.js";
 import { writeDoc } from "./write.js";
 import {
   applySnapshot,
+  assertVersion,
   listVersions,
   loadVersion,
   localeKey,
@@ -272,6 +273,7 @@ export class CollectionStore implements CollectionApi<Fields> {
     try {
       await this.ctx.cms.db.transaction(async (tx) => {
         const row = await this.lockRow(tx, args.id);
+        await assertVersion(this.ctx, tx, row, args.expectedUpdatedAt);
         // Speichern ohne Angabe veröffentlicht nie; bei veröffentlichten Einträgen entsteht ein Entwurf.
         const status = this.resolveStatus(args.status, "draft");
         const { data: base, draft } = await workingData(this.ctx, tx, row, locale);

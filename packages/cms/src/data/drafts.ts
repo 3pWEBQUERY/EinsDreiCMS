@@ -9,7 +9,8 @@
  */
 import { desc, eq, sql } from "drizzle-orm";
 import type { Fields } from "../config/fields.js";
-import { ValidationError } from "../errors.js";
+import { EditConflictError, ValidationError } from "../errors.js";
+import { USERS_TABLE } from "../model/system.js";
 import { collectImageIds } from "../media/refs.js";
 import { uuidv7 } from "../uuid.js";
 import type { EntityContext } from "./context.js";
@@ -266,4 +267,41 @@ export async function ownedMediaIds(ctx: EntityContext, executor: Executor, row:
     }
   }
   return [...ids];
+}
+
+/**
+ * Konflikterkennung: Der Bearbeiter sendet den Versionsstand (`updatedAt`), den er geladen hat.
+ * Hat seither jemand anderes gespeichert, wird nicht überschrieben.
+ */
+export async function assertVersion(
+  ctx: EntityContext,
+  executor: Executor,
+  row: Row | undefined,
+  expected: Date | string | null | undefined,
+): Promise<void> {
+  if (expected === undefined) {
+    return;
+  }
+  const current = row ? (row.updated_at as Date) : null;
+  const wanted = expected === null ? null : new Date(expected);
+  if (wanted !== null && Number.isNaN(wanted.getTime())) {
+    throw new ValidationError([{ path: "expectedUpdatedAt", message: "Ungültiger Zeitpunkt" }]);
+  }
+  if ((current?.getTime() ?? null) === (wanted?.getTime() ?? null)) {
+    return;
+  }
+  const authorId = (row?.draft_author_id ?? row?.author_id ?? null) as string | null;
+  let updatedBy: string | null = null;
+  if (authorId) {
+    const users = ctx.cms.tables.get(USERS_TABLE);
+    const [user] = (await executor
+      .select({ name: column(users, "name"), email: column(users, "email") })
+      .from(users.table)
+      .where(eq(column(users, "id"), authorId))) as { name: string | null; email: string }[];
+    updatedBy = user ? (user.name ?? user.email) : null;
+  }
+  throw new EditConflictError(
+    "Dieser Eintrag wurde inzwischen von jemand anderem geändert. Bitte neu laden oder deine Fassung bewusst übernehmen.",
+    { updatedAt: current ?? new Date(0), updatedBy },
+  );
 }

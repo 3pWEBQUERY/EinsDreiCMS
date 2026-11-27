@@ -70,7 +70,10 @@ packages/
     src/client/           Client-Komponenten (Formulare, Feld-Editoren, Dialoge)
     src/views/            Server-Ansichten (Liste, Formular, Benutzer, Konto)
     src/styles/           tokens.css (Design-Tokens), admin.css
-  cms-editor/             @einsdrei/cms-editor (Etappe 4)
+  cms-editor/             @einsdrei/cms-editor – Live-Bearbeitung
+    src/mark.ts           createMarker(on): Markierungen data-ed-* (für Besucher leer)
+    src/server.tsx        getEditorUser(cms), EditorMount (Server) – lädt den Editor nur für Bearbeitende
+    src/client/           Editor (Leiste, Bearbeiten an Ort und Stelle, Seitenleiste), DocStore (Sichern, Konflikte)
   cms-module-*/           Module (Etappe 6)
 apps/
   lollis/                 Kundenprojekt: Konfiguration, Einbindung, Blöcke, Design
@@ -105,6 +108,7 @@ Pakete werden erst angelegt, wenn ihre Etappe beginnt (keine leeren Hüllen).
 - **Zugriff im Code:** `cms.as(benutzer)` für alles, was von aussen kommt (REST, Verwaltung, Editor); `cms.system` nur für Skripte, Importe, Hooks.
 - **Fehler des Kerns** über `isCmsError`/`code` erkennen, nie über `instanceof` (Pakete können doppelt gebündelt sein).
 - **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
+- **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).
 - **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.
 - Code privat, keine Veröffentlichung auf npm. Texte in der Oberfläche auf Deutsch (Schweizer Schreibweise, «ss» statt «ß»).
 

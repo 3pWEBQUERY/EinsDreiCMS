@@ -6,7 +6,10 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { AGE_COOKIE, AgeGate } from "../../src/site/AgeGate";
-import { getSite } from "../../src/site/data";
+import { EditorMount } from "@einsdrei/cms-editor";
+import { cms } from "../../src/cms";
+import { getEditor, getMarker, getSite } from "../../src/site/data";
+import { WeekPlan } from "../../src/site/WeekPlan";
 import { Footer } from "../../src/site/Footer";
 import { CallBar, Header } from "../../src/site/Header";
 import { Reveal } from "../../src/site/Reveal";
@@ -25,8 +28,9 @@ export const viewport: Viewport = {
 };
 
 export default async function SiteLayout({ children }: { children: ReactNode }) {
-  const [site, jar] = await Promise.all([getSite(), cookies()]);
-  const confirmed = jar.get(AGE_COOKIE)?.value === "1";
+  const [site, jar, editor, mark] = await Promise.all([getSite(), cookies(), getEditor(), getMarker()]);
+  // Bearbeitende sind volljährig angemeldet: kein Altershinweis.
+  const confirmed = editor !== null || jar.get(AGE_COOKIE)?.value === "1";
   return (
     <html lang="de-CH" suppressHydrationWarning>
       <head>
@@ -38,15 +42,17 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <a className="l-skip" href="#inhalt">
             Zum Inhalt
           </a>
-          <Header site={site} />
+          <Header site={site} mark={mark} />
           <main id="inhalt" tabIndex={-1} className="l-main">
             {children}
           </main>
-          <Footer site={site} />
+          <Footer site={site} mark={mark} />
           <CallBar site={site} />
         </div>
         {confirmed ? null : <AgeGate site={site} />}
         <Reveal />
+        {/* Nur für angemeldete Bearbeitende: Besucher erhalten keinen Editor-Code. */}
+        {editor ? <EditorMount cms={cms} user={editor} tools={[{ id: "wochenplan", label: "Wochenplan", panel: <WeekPlan /> }]} /> : null}
       </body>
     </html>
   );
