@@ -1,12 +1,13 @@
 import {
   clientSchema,
+  uiLocaleFromHeader,
   SESSION_COOKIE,
   type AuthUser,
   type Cms,
   type CollectionConfig,
   type GlobalConfig,
 } from "@einsdrei/cms";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 import { EditorLoader } from "./client/EditorLoader.js";
 import type { EditorTool } from "./client/types.js";
@@ -47,14 +48,17 @@ export interface EditorMountProps {
  * Bindet den Live-Editor ein. Nur für Bearbeitende rendern: Der Editor-Code wird erst im Browser
  * nachgeladen, Besucher erhalten weder Code noch Stile.
  */
-export function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admin", tools = [], locale }: EditorMountProps) {
+export async function EditorMount({ cms, user, apiPath = "/api/v1", adminPath = "/admin", tools = [], locale }: EditorMountProps) {
+  // Oberfläche in der Sprache der Person (Einstellung im Konto, sonst Browser).
+  const uiLocale = user.uiLocale ?? uiLocaleFromHeader((await headers()).get("accept-language"));
   const option = locale ? cms.config.localization?.locales.find((candidate) => candidate.code === locale) : undefined;
   const permissions = cms.permissions(user);
   const media = cms.mediaPermissions(user);
   const toolList: EditorTool[] = tools.map((tool) => ({ id: tool.id, label: tool.label, panel: tool.panel }));
   return (
     <EditorLoader
-      schema={clientSchema(cms.config)}
+      schema={clientSchema(cms.config, uiLocale)}
+      uiLocale={uiLocale}
       permissions={permissions}
       canUpload={media.create}
       apiPath={apiPath.replace(/\/+$/, "")}

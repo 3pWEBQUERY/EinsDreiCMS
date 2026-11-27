@@ -6,7 +6,7 @@ import { localizedText, translateMessage, uiLocaleFromHeader } from "../src/inde
 const SRC = path.resolve(import.meta.dirname, "../src");
 /** Aus Teilen zusammengesetzt; jede mögliche Fassung steht einzeln in der Tabelle (siehe Test unten). */
 const ASSEMBLED = new Set([
-  'Unbekannter Blocktyp${typeof type === \"string\" ? ',
+  'Unbekannter Blocktyp${typeof type === "string" ? ',
   "Keine Berechtigung: X in der Mediathek.",
   "Keine Berechtigung: X in «X».",
   "Eintrag «X» nicht gefundenX.",

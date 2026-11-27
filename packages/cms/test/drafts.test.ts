@@ -34,7 +34,7 @@ describe("Entwurf neben dem veröffentlichten Stand", () => {
     await migrations.remove();
   });
 
-  it("hält Entwürfe pro Sprache; Veröffentlichen übernimmt alle Sprachen und gemeinsame Felder", async () => {
+  it("hält Entwürfe pro Sprache; Veröffentlichen gilt für eine Sprache, gemeinsame Felder für alle", async () => {
     const pages = cms.system.collections.pages;
     const page = await pages.create({ data: { title: "Start", order: 1, links: [{ url: "/a" }] }, status: "published" });
     await pages.update({ id: page.id, locale: "fr", data: { title: "Accueil" }, status: "published" });
@@ -45,14 +45,19 @@ describe("Entwurf neben dem veröffentlichten Stand", () => {
     // Gemeinsame Felder gelten im Entwurf für alle Sprachen.
     expect(await pages.findById(page.id, { draft: true })).toMatchObject({ title: "Start neu", order: 2, links: [{ url: "/b" }] });
 
+    // Deutsch veröffentlichen: gemeinsame Felder gehen live, der französische Text bleibt Entwurf.
     await pages.update({ id: page.id, data: {}, status: "published" });
-    expect(await pages.findById(page.id)).toMatchObject({ title: "Start neu", order: 2, hasDraft: false });
-    expect(await pages.findById(page.id, { locale: "fr" })).toMatchObject({ title: "Accueil neuf", links: [{ url: "/b" }] });
+    expect(await pages.findById(page.id)).toMatchObject({ title: "Start neu", order: 2, hasDraft: true });
+    expect(await pages.findById(page.id, { locale: "fr" })).toMatchObject({ title: "Accueil", links: [{ url: "/b" }] });
+    expect(await pages.findById(page.id, { locale: "fr", draft: true })).toMatchObject({ title: "Accueil neuf" });
+
+    await pages.update({ id: page.id, locale: "fr", data: {}, status: "published" });
+    expect(await pages.findById(page.id, { locale: "fr" })).toMatchObject({ title: "Accueil neuf", hasDraft: false });
 
     // Eine Version enthält alle Sprachen: Version 2 = Französisch veröffentlicht, vor den Änderungen.
     const versions = await pages.versions(page.id);
-    expect(versions.map((version) => version.number)).toEqual([3, 2, 1]);
-    await pages.restoreVersion(page.id, versions[1]?.id ?? "");
+    expect(versions.map((version) => version.number)).toEqual([4, 3, 2, 1]);
+    await pages.restoreVersion(page.id, versions[2]?.id ?? "");
     expect(await pages.findById(page.id, { locale: "fr", draft: true })).toMatchObject({ title: "Accueil", order: 1, links: [{ url: "/a" }] });
   });
 

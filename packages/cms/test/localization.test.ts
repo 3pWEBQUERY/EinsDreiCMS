@@ -98,6 +98,23 @@ describe("Mehrsprachigkeit im Datenmodell", () => {
     await expect(cms.system.collections.pages.find({ locale: "it" })).rejects.toMatchObject({ issues: [{ path: "locale" }] });
   });
 
+  it("veröffentlicht nur die gewählte Sprache; Entwürfe anderer Sprachen bleiben liegen", async () => {
+    const pages = cms.system.collections.pages;
+    const page = await pages.create({ status: "published", data: { title: "Preise", slug: "preise-entwurf" } });
+    await pages.update({ id: page.id, locale: "fr", data: { title: "Prix (Entwurf)", slug: "prix-entwurf" } });
+    await pages.update({ id: page.id, locale: "de", data: { title: "Preise neu" } });
+    // Deutsch veröffentlichen: Französisch bleibt Entwurf, Besucher sehen es nicht.
+    await pages.update({ id: page.id, locale: "de", status: "published", data: {} });
+    expect((await pages.findById(page.id, { locale: "de" }))?.title).toBe("Preise neu");
+    expect((await pages.findById(page.id, { locale: "fr", fallback: false }))?.title).toBeNull();
+    const working = await pages.findById(page.id, { locale: "fr", draft: true });
+    expect(working).toMatchObject({ title: "Prix (Entwurf)", hasDraft: true });
+    // Danach Französisch: jetzt ist auch der Entwurf erledigt.
+    await pages.update({ id: page.id, locale: "fr", status: "published", data: {} });
+    expect((await pages.findById(page.id, { locale: "fr" }))?.title).toBe("Prix (Entwurf)");
+    expect((await pages.findById(page.id, { locale: "fr", draft: true }))?.hasDraft).toBe(false);
+  });
+
   it("übersetzt auch Einzeleinträge", async () => {
     await cms.system.globals.notice.update({ data: { text: "Zutritt ab 18 Jahren" }, status: "published" });
     await cms.system.globals.notice.update({ locale: "fr", data: { text: "Accès dès 18 ans" } });

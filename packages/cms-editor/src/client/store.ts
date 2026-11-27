@@ -3,6 +3,7 @@
  * Browser und werden im Hintergrund gesichert (als Entwurf). Der Server prüft jede Speicherung
  * gegen Schema, Rechte und Versionsstand.
  */
+import type { EditorTexts } from "./i18n.js";
 import type { ClientEntitySchema } from "@einsdrei/cms";
 import { setAt, topField, type Data } from "./paths.js";
 
@@ -55,7 +56,8 @@ export class DocStore {
     private readonly schema: Record<string, ClientEntitySchema>,
     private readonly onRefresh: () => void,
     /** Sprache, die auf der Seite gezeigt und bearbeitet wird (ohne Mehrsprachigkeit `undefined`). */
-    private readonly locale?: string,
+    private readonly locale: string | undefined,
+    private readonly tx: EditorTexts,
   ) {}
 
   /** `locale` für Anfragen, falls die Seite eine Sprache hat. */
@@ -287,14 +289,14 @@ export class DocStore {
     const error = body?.error;
     switch (response.status) {
       case 401:
-        this.set(key, { state: "session", message: error?.message ?? "Die Sitzung ist abgelaufen." });
+        this.set(key, { state: "session", message: error?.message ?? this.tx.sessionExpired });
         return;
       case 409:
         if (error?.code === "edit_conflict" && error.current) {
           this.set(key, { state: "conflict", conflict: error.current, message: error.message ?? null });
           return;
         }
-        this.set(key, { state: "error", message: error?.message ?? "Speichern nicht möglich." });
+        this.set(key, { state: "error", message: error?.message ?? this.tx.saveFailed });
         return;
       case 422:
         this.set(key, { state: "invalid", issues: error?.issues ?? [], message: error?.message ?? null });
@@ -307,7 +309,7 @@ export class DocStore {
           this.schedule(key, delay);
           return;
         }
-        this.set(key, { state: "error", message: error?.message ?? "Speichern nicht möglich." });
+        this.set(key, { state: "error", message: error?.message ?? this.tx.saveFailed });
     }
   }
 
@@ -334,7 +336,7 @@ export class DocStore {
   async publish(keys: string[]): Promise<{ ok: boolean; message?: string }> {
     await this.flush();
     if (this.hasUnsaved()) {
-      return { ok: false, message: "Erst müssen alle Änderungen gesichert sein." };
+      return { ok: false, message: this.tx.saveFirst };
     }
     for (const key of keys) {
       const doc = this.docs.get(key);
@@ -350,18 +352,18 @@ export class DocStore {
           body: JSON.stringify({ data: {}, status: "published", expectedUpdatedAt: doc.updatedAt, ...this.localeBody }),
         });
       } catch {
-        return { ok: false, message: "Keine Verbindung. Bitte erneut versuchen." };
+        return { ok: false, message: this.tx.offline };
       }
       const body = (await response.json().catch(() => null)) as (Data & { error?: { message?: string; issues?: Issue[] } }) | null;
       if (!response.ok || !body) {
         if (response.status === 422) {
           this.set(key, { state: "invalid", issues: body?.error?.issues ?? [] });
-          return { ok: false, message: "Zum Veröffentlichen fehlen Angaben. Die Felder sind markiert." };
+          return { ok: false, message: this.tx.publishMissing };
         }
         if (response.status === 401) {
           this.set(key, { state: "session" });
         }
-        return { ok: false, message: body?.error?.message ?? "Veröffentlichen nicht möglich." };
+        return { ok: false, message: body?.error?.message ?? this.tx.publishFailed };
       }
       this.set(key, {
         data: pick(doc.schema, body),

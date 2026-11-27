@@ -3,6 +3,7 @@
  * und beim Veröffentlichen gezielt erneuert (siehe `src/cms.ts`). Angemeldete Bearbeitende sehen den
  * Arbeitsstand (Entwürfe), ungespeichert, und erhalten den Live-Editor.
  */
+import { uiLocaleFromHeader } from "@einsdrei/cms";
 import { createMarker, getEditorUser } from "@einsdrei/cms-editor";
 import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
@@ -10,6 +11,7 @@ import { cache } from "react";
 import { DEFAULT_LOCALE, LOCALES, localePath, type Locale } from "../../einsdrei.config";
 import { cms } from "../cms";
 import { REGION, translator, type Translate } from "./i18n";
+import { staffText, type StaffLocale } from "./staff-i18n";
 
 const visitor = () => cms.as(null);
 
@@ -43,8 +45,17 @@ export function presenceLabel(profile: { presence: { from: string | null; until:
 /** Angemeldete Person mit Zugang zur Verwaltung, sonst `null` (Besucher). Einmal pro Anfrage. */
 export const getEditor = cache(() => getEditorUser(cms));
 
-/** Markierungen für den Live-Editor – für Besucher leer. */
-export const getMarker = cache(async () => createMarker((await getEditor()) !== null));
+/** Sprache der Verwaltung der angemeldeten Person (Einstellung im Konto, sonst Browser). */
+export const getStaffLocale = cache(async (): Promise<StaffLocale> => {
+  const user = await getEditor();
+  return user?.uiLocale ?? uiLocaleFromHeader((await headers()).get("accept-language"));
+});
+
+/** Markierungen für den Live-Editor – für Besucher leer. Platzhalter in der Sprache der Verwaltung. */
+export const getMarker = cache(async () => {
+  const [user, locale] = await Promise.all([getEditor(), getStaffLocale()]);
+  return createMarker(user !== null, { translate: (text) => staffText(text, locale) });
+});
 
 /** Zeitpunkte kommen aus dem Zwischenspeicher als Text zurück. */
 function revive<T>(value: T): T {

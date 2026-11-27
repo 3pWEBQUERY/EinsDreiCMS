@@ -2,6 +2,7 @@
  * OpenAPI-3.1-Beschreibung der REST-Schnittstelle, erzeugt aus der Konfiguration.
  * Daraus lassen sich z. B. Swift-Typen für iOS-Apps ableiten (swift-openapi-generator).
  */
+import { localizedText } from "../i18n/ui.js";
 import type { CmsConfig } from "../config/define.js";
 import { optionValue, type Field, type Fields } from "../config/fields.js";
 
@@ -242,7 +243,7 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       },
       required: ["docs", "totalDocs", "limit", "page", "totalPages", "hasPrevPage", "hasNextPage"],
     };
-    const label = collection.labels?.plural ?? collection.slug;
+    const label = localizedText(collection.labels?.plural, "de") ?? collection.slug;
     paths[`/${collection.slug}`] = {
       get: {
         operationId: `list${name}`,
@@ -261,7 +262,7 @@ export function buildOpenApi(config: CmsConfig, options: { title: string; server
       },
       post: {
         operationId: `create${name}`,
-        summary: `${collection.labels?.singular ?? collection.slug} anlegen`,
+        summary: `${localizedText(collection.labels?.singular, "de") ?? collection.slug} anlegen`,
         tags: [label],
         requestBody: writeBody(name),
         responses: { "201": ok(`#/components/schemas/${name}Doc`), ...errors },

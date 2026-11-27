@@ -13,6 +13,7 @@ import {
   loadVersion,
   localeKey,
   publishedSystem,
+  splitDraft,
   recordVersion,
   withLocale,
   workingData,
@@ -134,7 +135,9 @@ export class GlobalStore implements GlobalApi<Fields> {
             clean = this.ctx.validate("publish", merged);
           }
           if (row && working.draft) {
-            await applySnapshot(this.ctx, tx, id, withLocale(this.ctx, working.draft, key, clean), publishedSystem());
+            // Nur diese Sprache geht live; Entwürfe anderer Sprachen bleiben liegen.
+            const { publish, remaining } = splitDraft(withLocale(this.ctx, working.draft, key, clean), key);
+            await applySnapshot(this.ctx, tx, id, publish, publishedSystem(remaining));
           } else {
             await writeDoc(tx, this.ctx.cms.tables, plan, id, clean, {
               mode: row ? "update" : "insert",

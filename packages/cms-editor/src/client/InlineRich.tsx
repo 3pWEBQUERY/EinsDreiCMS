@@ -1,5 +1,6 @@
 "use client";
 
+import { useEditorTexts } from "./i18n.js";
 import StarterKit from "@tiptap/starter-kit";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import type { RichTextDocument } from "@einsdrei/cms";
@@ -20,6 +21,7 @@ interface Props {
 
 /** Rich-Text direkt an Ort und Stelle, mit derselben Schrift wie auf der Seite. */
 export function InlineRich({ target, label, value, onChange, onEnd }: Props) {
+  const tx = useEditorTexts();
   const host = useRef<HTMLDivElement | null>(null);
   if (!host.current) {
     const element = document.createElement("div");
@@ -91,14 +93,14 @@ export function InlineRich({ target, label, value, onChange, onEnd }: Props) {
   );
   return createPortal(
     <>
-      <div className="ed-live-rich__toolbar" role="toolbar" aria-label={`Formatierung: ${label}`}>
+      <div className="ed-live-rich__toolbar" role="toolbar" aria-label={tx.formatting(label)}>
         {editor ? (
           <>
-            {button("Fett", editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="ed-icon" aria-hidden />)}
-            {button("Kursiv", editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="ed-icon" aria-hidden />)}
-            {button("Zwischentitel", editor.isActive("heading", { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Heading2 className="ed-icon" aria-hidden />)}
-            {button("Aufzählung", editor.isActive("bulletList"), () => editor.chain().focus().toggleBulletList().run(), <List className="ed-icon" aria-hidden />)}
-            {button("Nummerierte Liste", editor.isActive("orderedList"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="ed-icon" aria-hidden />)}
+            {button(tx.bold, editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="ed-icon" aria-hidden />)}
+            {button(tx.italic, editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="ed-icon" aria-hidden />)}
+            {button(tx.subheading, editor.isActive("heading", { level: 2 }), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Heading2 className="ed-icon" aria-hidden />)}
+            {button(tx.bulletList, editor.isActive("bulletList"), () => editor.chain().focus().toggleBulletList().run(), <List className="ed-icon" aria-hidden />)}
+            {button(tx.orderedList, editor.isActive("orderedList"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="ed-icon" aria-hidden />)}
           </>
         ) : null}
       </div>

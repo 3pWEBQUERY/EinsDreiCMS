@@ -1,5 +1,6 @@
 "use client";
 
+import { useEditorTexts } from "./i18n.js";
 import { apiRequest } from "@einsdrei/cms-admin/client";
 import { useEffect, useState } from "react";
 
@@ -9,7 +10,6 @@ interface Version {
   createdAt: string;
 }
 
-const DATE_TIME = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short" });
 
 /** Frühere Versionen des Haupteintrags; Zurückholen legt sie als Entwurf an. */
 export function Versions({
@@ -23,6 +23,8 @@ export function Versions({
   onRestored: (number: number) => Promise<void>;
   beforeRestore: () => Promise<boolean>;
 }) {
+  const tx = useEditorTexts();
+  const DATE_TIME = new Intl.DateTimeFormat(tx.timeLocale, { dateStyle: "medium", timeStyle: "short" });
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
@@ -52,18 +54,18 @@ export function Versions({
     );
   }
   if (!versions) {
-    return <p className="ed-hint">Versionen werden geladen …</p>;
+    return <p className="ed-hint">{tx.versionsLoading}</p>;
   }
   if (versions.length === 0) {
-    return <p className="ed-hint">Noch keine Version: Der Eintrag wurde noch nie veröffentlicht.</p>;
+    return <p className="ed-hint">{tx.versionsNone}</p>;
   }
   return (
     <>
-      <p className="ed-hint">Jedes Veröffentlichen legt eine Version an. Zurückgeholt wird als Entwurf; Besucher sehen ihn erst nach dem Veröffentlichen.</p>
+      <p className="ed-hint">{tx.versionsHint}</p>
       <ol className="ed-versions__list">
         {versions.map((version, index) => (
           <li key={version.id} className="ed-versions__item">
-            <span className="ed-versions__number">{`Version ${String(version.number)}`}</span>
+            <span className="ed-versions__number">{tx.version(version.number)}</span>
             <span className="ed-versions__meta">
               {DATE_TIME.format(new Date(version.createdAt))}
               {index === 0 ? " · zuletzt veröffentlicht" : ""}
@@ -79,7 +81,7 @@ export function Versions({
                     const saved = await beforeRestore();
                     if (!saved) {
                       setPending(null);
-                      setError("Erst müssen alle Änderungen gesichert sein.");
+                      setError(tx.saveFirst);
                       return;
                     }
                     const result = await apiRequest(`${endpoint}/versions/${version.id}/restore`, "POST");
@@ -92,7 +94,7 @@ export function Versions({
                   })();
                 }}
               >
-                {pending === version.id ? "Wird zurückgeholt …" : `Version ${String(version.number)} zurückholen`}
+                {pending === version.id ? tx.restoring : tx.restore(version.number)}
               </button>
             ) : null}
           </li>

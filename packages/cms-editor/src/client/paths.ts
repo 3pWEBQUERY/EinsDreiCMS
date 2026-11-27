@@ -61,7 +61,7 @@ export function fieldAt(schema: ClientEntitySchema, data: Data, path: string): F
     }
     value = isObject(value) ? value[name] : undefined;
     if (index === parts.length - 1) {
-      return { field, label: field.label ?? name, ...(block ? { block } : {}) };
+      return { field, label: labelText(field.label) ?? name, ...(block ? { block } : {}) };
     }
     if (field.type === "group") {
       fields = field.fields;
@@ -104,4 +104,12 @@ export function withNewIds(value: unknown): unknown {
     return copy;
   }
   return value;
+}
+
+/**
+ * Beschriftung als Text. Das Schema für den Browser enthält sie schon in der Sprache der Oberfläche
+ * (`clientSchema(config, locale)`); ein Objekt kommt nur vor, wenn es ohne Sprache erzeugt wurde.
+ */
+export function labelText(value: string | { readonly de: string; readonly en?: string } | undefined): string | undefined {
+  return typeof value === "object" ? value.de : value;
 }

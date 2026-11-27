@@ -29,6 +29,7 @@ import {
   ownedMediaIds,
   parseSnapshot,
   publishedSystem,
+  splitDraft,
   recordVersion,
   withLocale,
   workingData,
@@ -292,7 +293,9 @@ export class CollectionStore implements CollectionApi<Fields> {
             clean = this.ctx.validate("publish", merged);
           }
           if (draft) {
-            await applySnapshot(this.ctx, tx, args.id, withLocale(this.ctx, draft, key, clean), publishedSystem());
+            // Nur diese Sprache geht live; Entwürfe anderer Sprachen bleiben liegen.
+            const { publish, remaining } = splitDraft(withLocale(this.ctx, draft, key, clean), key);
+            await applySnapshot(this.ctx, tx, args.id, publish, publishedSystem(remaining));
           } else {
             await writeDoc(tx, this.ctx.cms.tables, plan, args.id, clean, {
               mode: "update",

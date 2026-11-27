@@ -17,4 +17,6 @@ export interface EditorProps {
   tools: EditorTool[];
   /** Sprache der Seite, die bearbeitet wird (Inhalte werden in dieser Sprache gespeichert). */
   locale?: { code: string; label: string } | undefined;
+  /** Sprache der Oberfläche (Leiste, Dialoge, Meldungen) der angemeldeten Person. */
+  uiLocale: "de" | "en";
 }

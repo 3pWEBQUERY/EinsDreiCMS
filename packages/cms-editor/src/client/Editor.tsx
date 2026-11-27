@@ -12,19 +12,20 @@ import {
 import type { BlockConfig, BlocksField, RichTextDocument } from "@einsdrei/cms";
 import { ArrowDown, ArrowUp, Copy, ExternalLink, History, PanelLeft, Pencil, Plus, Settings2, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { InlineRich } from "./InlineRich.js";
 import { startPlainEdit, swapImage } from "./inline.js";
-import { fieldAt, getAt, splitBlockPath, withNewIds, type Data } from "./paths.js";
+import { fieldAt, getAt, labelText, splitBlockPath, withNewIds, type Data } from "./paths.js";
 import { DocStore, type DocState, type Issue } from "./store.js";
+import { EditorTextContext, editorTexts, useEditorTexts } from "./i18n.js";
 import type { EditorProps } from "./types.js";
 import { Versions } from "./Versions.js";
 
 /** Kennzeichen im Editor-Code (Browser-Test: Besucher erhalten diesen Code nie). */
 export const EDITOR_MARKER = "einsdrei-live-editor";
 
-const TIME = new Intl.DateTimeFormat("de-CH", { timeStyle: "short" });
+
 const MARKED = "[data-ed-field],[data-ed-block],[data-ed-entry]";
 
 type Panel =
@@ -44,7 +45,9 @@ function selectorFor(key: string, attribute: string, value: string): string {
 }
 
 /** Der Live-Editor: Leiste, Bearbeiten an Ort und Stelle, Seitenleiste, automatisches Sichern. */
-export function Editor({ schema, permissions, canUpload, apiPath, adminPath, user, tools, locale }: EditorProps) {
+export function Editor({ schema, permissions, canUpload, apiPath, adminPath, user, tools, locale, uiLocale }: EditorProps) {
+  const tx = useMemo(() => editorTexts(uiLocale), [uiLocale]);
+  const TIME = useMemo(() => new Intl.DateTimeFormat(tx.timeLocale, { timeStyle: "short" }), [tx]);
   const router = useRouter();
   const pathname = usePathname();
   const refresh = useCallback(() => {
@@ -53,7 +56,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   // Ein Speicher für die ganze Sitzung: Nach `router.refresh()` kommen neue Props (gleiches Schema,
   // neues Objekt) – ein neuer Speicher würde ungesicherte Eingaben und den Speicherstand verwerfen.
   // (Der Router von Next.js bleibt über die Sitzung derselbe.)
-  const [store] = useState(() => new DocStore(apiPath, schema, () => { router.refresh(); }, locale?.code));
+  const [store] = useState(() => new DocStore(apiPath, schema, () => { router.refresh(); }, locale?.code, tx));
   const docs = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   const [editing, setEditing] = useState(() => {
@@ -136,10 +139,10 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       }
       if (!element.hasAttribute("aria-label") && !element.hasAttribute("data-ed-label-set")) {
         const label = element.hasAttribute("data-ed-field")
-          ? `Bearbeiten: ${element.dataset.edField ?? ""}`
+          ? tx.editField(element.dataset.edField ?? "")
           : element.hasAttribute("data-ed-block")
-            ? "Block bearbeiten"
-            : `Bearbeiten: ${element.dataset.edLabel ?? "Eintrag"}`;
+            ? tx.editBlock
+            : tx.editField(element.dataset.edLabel ?? tx.entry);
         element.setAttribute("aria-description", label);
         element.setAttribute("data-ed-label-set", "");
       }
@@ -154,7 +157,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
         element.removeAttribute("data-ed-label-set");
       }
     };
-  }, [editing, domVersion]);
+  }, [editing, domVersion, tx]);
 
   // Ungespeicherte Änderungen beim Verlassen der Seite; Verbindung zurück → erneut senden.
   useEffect(() => {
@@ -180,12 +183,12 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     }
     setPanel(next);
     requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("h2")?.focus());
-  }, []);
+  }, [setPanel]);
 
   const closePanel = useCallback(() => {
     setPanel(null);
     returnFocus.current?.focus();
-  }, []);
+  }, [setPanel]);
 
   /** Ein markiertes Element bearbeiten (Klick oder Enter). */
   const activate = useCallback(
@@ -196,11 +199,11 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       }
       const doc = await store.load(key);
       if (!doc) {
-        setNotice({ kind: "error", text: "Der Eintrag lässt sich nicht laden. Bitte Seite neu laden." });
+        setNotice({ kind: "error", text: tx.loadFailed });
         return;
       }
       if (!permissions[doc.schema.slug]?.update) {
-        setNotice({ kind: "error", text: "Du hast kein Recht, diesen Inhalt zu ändern." });
+        setNotice({ kind: "error", text: tx.noRight });
         return;
       }
       const blockElement = element.closest<HTMLElement>("[data-ed-block]");
@@ -242,7 +245,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       }
       openPanel({ kind: "entry", key });
     },
-    [store, permissions, openPanel],
+    [store, permissions, openPanel, tx],
   );
 
   // Klicks und Tastatur im Bearbeiten-Modus: Links in markierten Bereichen führen nicht weg.
@@ -343,7 +346,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     next.splice(found.index + 1, 0, withNewIds(item) as Data);
     store.change(selection.key, found.area, next, true);
     setSelected({ key: selection.key, path: `${found.area}.${String(found.index + 1)}` });
-    setNotice({ kind: "success", text: "Block dupliziert." });
+    setNotice({ kind: "success", text: tx.duplicated });
   };
 
   const removeBlock = (selection: Selection) => {
@@ -363,7 +366,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     if (panel?.kind === "block") {
       setPanel(null);
     }
-    setNotice({ kind: "success", text: "Block entfernt. Mit «Versionen» lässt sich ein früherer Stand zurückholen." });
+    setNotice({ kind: "success", text: tx.removed });
   };
 
   const addBlock = (selection: Selection, block: BlockConfig) => {
@@ -397,27 +400,27 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   const statusText = (() => {
     switch (worst) {
       case "conflict":
-        return "Konflikt: Jemand anderes hat gespeichert";
+        return tx.statusConflict;
       case "session":
-        return "Sitzung abgelaufen – Änderungen bleiben hier erhalten";
+        return tx.statusSession;
       case "invalid":
-        return "Eingabe prüfen";
+        return tx.statusInvalid;
       case "offline":
-        return "Keine Verbindung – Änderungen bleiben erhalten und werden erneut gesendet";
+        return tx.statusOffline;
       case "error":
-        return all.find((doc) => doc.state === "error")?.message ?? "Speichern nicht möglich";
+        return all.find((doc) => doc.state === "error")?.message ?? tx.statusError;
       case "saving":
-        return "Wird gespeichert …";
+        return tx.statusSaving;
       case "pending":
-        return "Ungespeicherte Änderungen";
+        return tx.statusPending;
       default:
         if (lastSaved) {
-          return `Entwurf gespeichert um ${TIME.format(lastSaved)}`;
+          return tx.statusSaved(TIME.format(lastSaved));
         }
         if (!primary) {
-          return "Bereit";
+          return tx.statusReady;
         }
-        return primary.status === "published" ? (primary.hasDraft ? "Veröffentlicht · Entwurf vorhanden" : "Veröffentlicht") : "Entwurf – nicht veröffentlicht";
+        return primary.status === "published" ? (primary.hasDraft ? tx.statusPublishedDraft : tx.statusPublished) : tx.statusDraft;
     }
   })();
 
@@ -428,7 +431,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     setNotice(null);
     const result = await store.publish(publishable.map((doc) => doc.key));
     setPublishing(false);
-    setNotice(result.ok ? { kind: "success", text: `Veröffentlicht um ${TIME.format(new Date())}.` } : { kind: "error", text: result.message ?? "Veröffentlichen nicht möglich." });
+    setNotice(result.ok ? { kind: "success", text: tx.publishedAt(TIME.format(new Date())) } : { kind: "error", text: result.message ?? tx.publishFailed });
   };
 
   const panelDoc = panel && panel.kind !== "tool" ? docs.get(panel.key) : undefined;
@@ -436,13 +439,14 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   const selectedArea = selected && selectedDoc ? blocksArea(selectedDoc, selected.path) : null;
 
   return (
+    <EditorTextContext.Provider value={tx}>
     <div className="ed-live-ui" data-editor={EDITOR_MARKER} data-ready={ready ? "true" : undefined}>
-      <header className="ed-live-bar" aria-label="Live-Bearbeitung">
-        <span className="ed-live-bar__title">Live-Bearbeitung</span>
+      <header className="ed-live-bar" aria-label={tx.barLabel}>
+        <span className="ed-live-bar__title">{tx.barLabel}</span>
         {locale ? (
-          <span className="ed-live-bar__locale" title={`Sprache dieser Seite: ${locale.label} – Änderungen gelten für diese Sprache`}>
+          <span className="ed-live-bar__locale" title={tx.pageLanguage(locale.label)}>
             <span aria-hidden>{locale.code.toUpperCase()}</span>
-            <span className="ed-sr-only">{`Sprache: ${locale.label}`}</span>
+            <span className="ed-sr-only">{tx.languageShort(locale.label)}</span>
           </span>
         ) : null}
         <p className={`ed-live-bar__status ed-live-bar__status--${worst ?? "saved"}`} role="status" aria-live="polite">
@@ -450,7 +454,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
         </p>
         {worst === "offline" ? (
           <button type="button" className="ed-button ed-button--ghost" onClick={() => { store.retryAll(); }}>
-            Erneut versuchen
+            {tx.retry}
           </button>
         ) : null}
         {invalidDoc && issueTargets[0] ? (
@@ -472,7 +476,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
               openPanel(block ? { kind: "block", key: invalidDoc.key, path: block } : { kind: "entry", key: invalidDoc.key });
             }}
           >
-            Zum Feld
+            {tx.toField}
           </button>
         ) : null}
         <div className="ed-live-bar__actions">
@@ -489,7 +493,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
             }}
           >
             <Pencil className="ed-icon" aria-hidden />
-            Bearbeiten
+            {tx.edit}
           </button>
           {primary ? (
             <button type="button" className="ed-button ed-button--ghost" onClick={() => { openPanel({ kind: "entry", key: primary.key }); }}>
@@ -500,7 +504,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
           {primary?.schema.drafts ? (
             <button type="button" className="ed-button ed-button--ghost" onClick={() => { openPanel({ kind: "versions", key: primary.key }); }}>
               <History className="ed-icon" aria-hidden />
-              Versionen
+              {tx.versions}
             </button>
           ) : null}
           {tools.map((tool) => (
@@ -510,14 +514,14 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
             </button>
           ))}
           <button type="button" className="ed-button" onClick={() => void store.flush()} disabled={worst === "saving"}>
-            Speichern
+            {tx.save}
           </button>
           {publishable.length > 0 ? (
             <button type="button" className="ed-button ed-button--primary" onClick={() => void publish()} disabled={publishing}>
-              {publishing ? "Wird veröffentlicht …" : "Veröffentlichen"}
+              {publishing ? tx.publishing : tx.publish}
             </button>
           ) : null}
-          <a className="ed-button ed-button--ghost" href={adminPath} title={`Verwaltung (${user.name})`}>
+          <a className="ed-button ed-button--ghost" href={adminPath} title={tx.admin(user.name)}>
             <ExternalLink className="ed-icon" aria-hidden />
             Verwaltung
           </a>
@@ -527,7 +531,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       {notice ? (
         <div className={`ed-live-notice ed-live-notice--${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
           <span>{notice.text}</span>
-          <button type="button" className="ed-icon-button" aria-label="Meldung schliessen" onClick={() => { setNotice(null); }}>
+          <button type="button" className="ed-icon-button" aria-label={tx.closeNotice} onClick={() => { setNotice(null); }}>
             <X className="ed-icon" aria-hidden />
           </button>
         </div>
@@ -544,7 +548,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
             const found = doc ? blocksArea(doc, selected.path) : null;
             const item = found?.items[found.index];
             const block = found?.field.blocks.find((candidate) => candidate.slug === item?.type);
-            return block?.label ?? block?.slug ?? "Block";
+            return labelText(block?.label) ?? block?.slug ?? tx.block;
           })()}
           onSettings={() => { openPanel({ kind: "block", key: selected.key, path: selected.path }); }}
           onMove={(offset) => { moveBlock(selected, offset); }}
@@ -561,14 +565,14 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
           <div className="ed-live-panel__head">
             <h2 className="ed-live-panel__title" id="ed-live-panel-title" tabIndex={-1}>
               {panel.kind === "tool"
-                ? (tools.find((tool) => tool.id === panel.id)?.label ?? "Werkzeug")
+                ? (tools.find((tool) => tool.id === panel.id)?.label ?? tx.tool)
                 : panel.kind === "versions"
-                  ? "Versionen"
+                  ? tx.versions
                   : panel.kind === "block"
-                    ? `Block ${String(splitBlockPath(panel.path).index + 1)}`
-                    : (panelDoc?.schema.label ?? "Eintrag")}
+                    ? tx.blockNumber(splitBlockPath(panel.path).index + 1)
+                    : (panelDoc?.schema.label ?? tx.entry)}
             </h2>
-            <button type="button" className="ed-icon-button" aria-label="Seitenleiste schliessen" onClick={closePanel}>
+            <button type="button" className="ed-icon-button" aria-label={tx.closePanel} onClick={closePanel}>
               <X className="ed-icon" aria-hidden />
             </button>
           </div>
@@ -581,7 +585,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
                 onRestored={async (number) => {
                   await store.load(panelDoc.key, true);
                   refresh();
-                  setNotice({ kind: "success", text: `Version ${String(number)} als Entwurf zurückgeholt. Sichtbar wird sie mit «Veröffentlichen».` });
+                  setNotice({ kind: "success", text: tx.restored(number) });
                 }}
                 beforeRestore={() => store.flush()}
               />
@@ -657,8 +661,8 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
 
       <ConfirmDialog
         open={removal !== null}
-        title="Block entfernen?"
-        confirmLabel="Block entfernen"
+        title={tx.removeTitle}
+        confirmLabel={tx.removeConfirm}
         danger
         onConfirm={() => {
           if (removal) {
@@ -667,7 +671,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
         }}
         onCancel={() => { setRemoval(null); }}
       >
-        <p>Der Block verschwindet aus dem Entwurf. Besucher sehen ihn bis zum Veröffentlichen weiter; über «Versionen» lässt sich ein früherer Stand zurückholen.</p>
+        <p>{tx.removeText}</p>
       </ConfirmDialog>
 
       {conflictDoc?.conflict ? (
@@ -679,8 +683,8 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
       ) : null}
 
       {sessionLost ? (
-        <Modal title="Bitte erneut anmelden">
-          <p className="ed-live-modal__text">Deine Sitzung ist abgelaufen. Deine Änderungen sind noch hier und werden nach der Anmeldung gespeichert.</p>
+        <Modal title={tx.reloginTitle}>
+          <p className="ed-live-modal__text">{tx.reloginText}</p>
           <LoginForm
             apiPath={apiPath}
             email={user.email}
@@ -691,6 +695,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
         </Modal>
       ) : null}
     </div>
+    </EditorTextContext.Provider>
   );
 }
 
@@ -718,6 +723,7 @@ function BlockChip({
   onRemove: () => void;
   onAdd: (block: BlockConfig) => void;
 }) {
+  const tx = useEditorTexts();
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const index = splitBlockPath(selection.path).index;
@@ -763,17 +769,17 @@ function BlockChip({
     </button>
   );
   return (
-    <div className="ed-live-chip" role="toolbar" aria-label={`Block ${String(index + 1)}: ${label}`} style={{ top: position.top, left: position.left }}>
+    <div className="ed-live-chip" role="toolbar" aria-label={tx.chip(index + 1, label)} style={{ top: position.top, left: position.left }}>
       <span className="ed-live-chip__label">{label}</span>
-      {action("Einstellungen", onSettings, <Settings2 className="ed-icon" aria-hidden />)}
-      {action("Nach oben", () => { onMove(-1); }, <ArrowUp className="ed-icon" aria-hidden />, index === 0)}
-      {action("Nach unten", () => { onMove(1); }, <ArrowDown className="ed-icon" aria-hidden />, index >= count - 1)}
-      {action("Duplizieren", onDuplicate, <Copy className="ed-icon" aria-hidden />)}
-      {action("Entfernen", onRemove, <Trash2 className="ed-icon" aria-hidden />)}
+      {action(tx.settings, onSettings, <Settings2 className="ed-icon" aria-hidden />)}
+      {action(tx.moveUp, () => { onMove(-1); }, <ArrowUp className="ed-icon" aria-hidden />, index === 0)}
+      {action(tx.moveDown, () => { onMove(1); }, <ArrowDown className="ed-icon" aria-hidden />, index >= count - 1)}
+      {action(tx.duplicate, onDuplicate, <Copy className="ed-icon" aria-hidden />)}
+      {action(tx.remove, onRemove, <Trash2 className="ed-icon" aria-hidden />)}
       <span className="ed-live-chip__add">
-        {action("Block danach hinzufügen", () => { setAdding(!adding); }, <Plus className="ed-icon" aria-hidden />)}
+        {action(tx.addAfter, () => { setAdding(!adding); }, <Plus className="ed-icon" aria-hidden />)}
         {adding ? (
-          <ul className="ed-live-menu" aria-label="Blocktyp wählen">
+          <ul className="ed-live-menu" aria-label={tx.chooseBlock}>
             {blocks.map((block) => (
               <li key={block.slug}>
                 <button
@@ -784,7 +790,7 @@ function BlockChip({
                     onAdd(block);
                   }}
                 >
-                  {block.label ?? block.slug}
+                  {labelText(block.label) ?? block.slug}
                 </button>
               </li>
             ))}
@@ -816,17 +822,18 @@ function BlockPanel({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
+  const tx = useEditorTexts();
   const { area, index } = splitBlockPath(path);
   const items = (getAt(doc.data, area) as Data[] | undefined) ?? [];
   const item = items[index];
   const info = fieldAt(doc.schema, doc.data, area);
   const block = info?.field.type === "blocks" ? info.field.blocks.find((candidate) => candidate.slug === item?.type) : undefined;
   if (!item || !block) {
-    return <p className="ed-hint">Dieser Block ist nicht mehr da.</p>;
+    return <p className="ed-hint">{tx.blockGone}</p>;
   }
   return (
     <div className="ed-live-block">
-      <p className="ed-live-block__type">{block.label ?? block.slug}</p>
+      <p className="ed-live-block__type">{labelText(block.label) ?? block.slug}</p>
       {readOnly ? null : (
         <div className="ed-button-row">
           <button type="button" className="ed-button ed-button--ghost" onClick={() => { onMove(-1); }} disabled={index === 0}>
@@ -938,22 +945,24 @@ function Modal({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function ConflictDialog({ doc, onMine, onTheirs }: { doc: DocState; onMine: () => void; onTheirs: () => void }) {
+  const tx = useEditorTexts();
+  const TIME = new Intl.DateTimeFormat(tx.timeLocale, { timeStyle: "short" });
   const conflict = doc.conflict;
   if (!conflict) {
     return null;
   }
-  const who = conflict.updatedBy ?? "Jemand anderes";
+  const who = conflict.updatedBy ?? tx.someoneElse;
   return (
-    <Modal title="Gleichzeitig bearbeitet">
+    <Modal title={tx.conflictTitle}>
       <p className="ed-live-modal__text">
-        {`${who} hat «${doc.schema.label}» um ${TIME.format(new Date(conflict.updatedAt))} gespeichert, während du bearbeitet hast. Deine Änderungen sind noch nicht gespeichert.`}
+        {tx.conflictText(who, doc.schema.label, TIME.format(new Date(conflict.updatedAt)))}
       </p>
       <div className="ed-dialog__actions">
         <button type="button" className="ed-button" onClick={onTheirs}>
-          Neu laden (meine Änderungen verwerfen)
+          {tx.conflictReload}
         </button>
         <button type="button" className="ed-button ed-button--primary" onClick={onMine} autoFocus>
-          Meine Fassung übernehmen
+          {tx.conflictKeep}
         </button>
       </div>
     </Modal>

@@ -230,9 +230,23 @@ export async function loadVersion(ctx: EntityContext, executor: Executor, id: st
 }
 
 /** Systemspalten, die nach dem Veröffentlichen gelten. */
-export function publishedSystem(): Row {
+/**
+ * Systemspalten nach dem Veröffentlichen. `remaining`: Entwürfe anderer Sprachen, die liegen bleiben
+ * (Veröffentlichen gilt nur für die eine Sprache); ohne Rest ist der Entwurf erledigt.
+ */
+export function publishedSystem(remaining: Snapshot | null = null): Row {
   const now = new Date();
+  if (remaining) {
+    return { status: "published", published_at: now, updated_at: now, draft: remaining };
+  }
   return { status: "published", published_at: now, updated_at: now, draft: null, draft_updated_at: null, draft_author_id: null };
+}
+
+/** Entwurf aufteilen: die zu veröffentlichende Sprache und die Entwürfe der übrigen Sprachen. */
+export function splitDraft(snapshot: Snapshot, key: string): { publish: Snapshot; remaining: Snapshot | null } {
+  const own = snapshot.locales[key];
+  const rest = Object.fromEntries(Object.entries(snapshot.locales).filter(([other]) => other !== key));
+  return { publish: { locales: own ? { [key]: own } : {} }, remaining: Object.keys(rest).length > 0 ? { locales: rest } : null };
 }
 
 function hasOwnedImages(fields: Fields): boolean {

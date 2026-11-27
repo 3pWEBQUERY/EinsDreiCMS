@@ -5,47 +5,47 @@
 import { defineBlock, field } from "@einsdrei/cms";
 
 const action = field.group({
-  label: "Aktion",
+  label: { de: "Aktion", en: "Action" },
   fields: {
-    label: field.text({ label: "Beschriftung", maxLength: 40 }),
-    href: field.text({ label: "Ziel (z. B. /girls oder tel:+41…)", maxLength: 300 }),
+    label: field.text({ label: { de: "Beschriftung", en: "Label" }, maxLength: 40 }),
+    href: field.text({ label: { de: "Ziel (z. B. /girls oder tel:+41…)", en: "Target (e.g. /girls or tel:+41…)" }, maxLength: 300 }),
   },
 });
 
 export const hero = defineBlock({
   slug: "hero",
-  label: "Stimmungsbild",
+  label: { de: "Stimmungsbild", en: "Hero" },
   fields: {
-    eyebrow: field.text({ label: "Etikett über dem Titel", maxLength: 40 }),
-    heading: field.text({ label: "Überschrift", required: true, maxLength: 120 }),
-    text: field.text({ label: "Kurzer Text", maxLength: 300 }),
-    image: field.image({ label: "Bild", required: true }),
-    primary: { ...action, label: "Hauptaktion" },
-    secondary: { ...action, label: "Zweite Aktion" },
+    eyebrow: field.text({ label: { de: "Etikett über dem Titel", en: "Label above the title" }, maxLength: 40 }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, required: true, maxLength: 120 }),
+    text: field.text({ label: { de: "Kurzer Text", en: "Short text" }, maxLength: 300 }),
+    image: field.image({ label: { de: "Bild", en: "Image" }, required: true }),
+    primary: { ...action, label: { de: "Hauptaktion", en: "Main action" } },
+    secondary: { ...action, label: { de: "Zweite Aktion", en: "Second action" } },
   },
 });
 
 export const text = defineBlock({
   slug: "text",
-  label: "Text",
+  label: { de: "Text", en: "Text" },
   fields: {
-    heading: field.text({ label: "Überschrift", maxLength: 120 }),
-    body: field.richText({ label: "Text", required: true }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    body: field.richText({ label: { de: "Text", en: "Text" }, required: true }),
   },
 });
 
 export const imageText = defineBlock({
   slug: "imageText",
-  label: "Bild und Text",
+  label: { de: "Bild und Text", en: "Image and text" },
   fields: {
-    heading: field.text({ label: "Überschrift", required: true, maxLength: 120 }),
-    body: field.richText({ label: "Text", required: true }),
-    image: field.image({ label: "Bild", required: true }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, required: true, maxLength: 120 }),
+    body: field.richText({ label: { de: "Text", en: "Text" }, required: true }),
+    image: field.image({ label: { de: "Bild", en: "Image" }, required: true }),
     imagePosition: field.select({
-      label: "Bild",
+      label: { de: "Bild", en: "Image" },
       options: [
-        { value: "left", label: "links" },
-        { value: "right", label: "rechts" },
+        { value: "left", label: { de: "links", en: "left" } },
+        { value: "right", label: { de: "rechts", en: "right" } },
       ],
       defaultValue: "left",
     }),
@@ -55,77 +55,77 @@ export const imageText = defineBlock({
 
 export const gallery = defineBlock({
   slug: "gallery",
-  label: "Galerie",
+  label: { de: "Galerie", en: "Gallery" },
   fields: {
-    heading: field.text({ label: "Überschrift", maxLength: 120 }),
-    intro: field.text({ label: "Einleitung", maxLength: 300 }),
-    images: field.list({ label: "Bilder", minRows: 1, fields: { image: field.image({ label: "Bild", required: true }) } }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    intro: field.text({ label: { de: "Einleitung", en: "Introduction" }, maxLength: 300 }),
+    images: field.list({ label: { de: "Bilder", en: "Images" }, minRows: 1, fields: { image: field.image({ label: { de: "Bild", en: "Image" }, required: true }) } }),
     action,
   },
 });
 
 export const profiles = defineBlock({
   slug: "profiles",
-  label: "Profile",
+  label: { de: "Profile", en: "Profiles" },
   fields: {
-    heading: field.text({ label: "Überschrift", maxLength: 120 }),
-    intro: field.text({ label: "Einleitung", maxLength: 300 }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    intro: field.text({ label: { de: "Einleitung", en: "Introduction" }, maxLength: 300 }),
     show: field.select({
-      label: "Welche Profile",
+      label: { de: "Welche Profile", en: "Which profiles" },
       required: true,
       options: [
-        { value: "current", label: "Diese Woche" },
-        { value: "upcoming", label: "Demnächst" },
+        { value: "current", label: { de: "Diese Woche", en: "This week" } },
+        { value: "upcoming", label: { de: "Demnächst", en: "Coming soon" } },
       ],
       defaultValue: "current",
     }),
-    limit: field.number({ label: "Höchstens (leer = alle)", integer: true, min: 1, max: 48 }),
+    limit: field.number({ label: { de: "Höchstens (leer = alle)", en: "At most (empty = all)" }, integer: true, min: 1, max: 48 }),
     action,
   },
 });
 
 export const happyHour = defineBlock({
   slug: "happyHour",
-  label: "Happy-Hour-Hinweis",
+  label: { de: "Happy-Hour-Hinweis", en: "Happy hour notice" },
   fields: {
-    note: field.text({ label: "Hinweis (leer = Text aus «Aktionen»)", maxLength: 200 }),
+    note: field.text({ label: { de: "Hinweis (leer = Text aus «Aktionen»)", en: "Note (empty = text from «Promotions»)" }, maxLength: 200 }),
   },
 });
 
 export const testimonials = defineBlock({
   slug: "testimonials",
-  label: "Kundenstimmen",
+  label: { de: "Kundenstimmen", en: "Reviews" },
   fields: {
-    heading: field.text({ label: "Überschrift", maxLength: 120 }),
-    limit: field.number({ label: "Höchstens (leer = alle)", integer: true, min: 1, max: 24 }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    limit: field.number({ label: { de: "Höchstens (leer = alle)", en: "At most (empty = all)" }, integer: true, min: 1, max: 24 }),
   },
 });
 
 export const visit = defineBlock({
   slug: "visit",
-  label: "Öffnungszeiten und Anfahrt",
+  label: { de: "Öffnungszeiten und Anfahrt", en: "Opening hours and directions" },
   fields: {
-    heading: field.text({ label: "Überschrift", maxLength: 120 }),
-    text: field.text({ label: "Kurzer Text", maxLength: 300 }),
+    heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }),
+    text: field.text({ label: { de: "Kurzer Text", en: "Short text" }, maxLength: 300 }),
   },
 });
 
 export const prices = defineBlock({
   slug: "prices",
-  label: "Preistabelle",
-  fields: { heading: field.text({ label: "Überschrift", maxLength: 120 }) },
+  label: { de: "Preistabelle", en: "Price table" },
+  fields: { heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }) },
 });
 
 export const faqs = defineBlock({
   slug: "faqs",
-  label: "Häufige Fragen",
-  fields: { heading: field.text({ label: "Überschrift", maxLength: 120 }) },
+  label: { de: "Häufige Fragen", en: "Frequently asked questions" },
+  fields: { heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }) },
 });
 
 export const jobs = defineBlock({
   slug: "jobs",
-  label: "Stellenangebote",
-  fields: { heading: field.text({ label: "Überschrift", maxLength: 120 }) },
+  label: { de: "Stellenangebote", en: "Jobs" },
+  fields: { heading: field.text({ label: { de: "Überschrift", en: "Heading" }, maxLength: 120 }) },
 });
 
 export const pageBlocks = [hero, text, imageText, gallery, profiles, happyHour, testimonials, visit, prices, faqs, jobs] as const;

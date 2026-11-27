@@ -32,24 +32,29 @@ const OFF: Marker = {
   entry: () => ({}),
 };
 
-export function createMarker(on: boolean): Marker {
+/**
+ * `translate`: Platzhalter und Beschriftungen in die Sprache der Oberfläche der angemeldeten Person
+ * bringen (die Website formuliert sie auf Deutsch).
+ */
+export function createMarker(on: boolean, options: { translate?: (text: string) => string } = {}): Marker {
   if (!on) {
     return OFF;
   }
+  const t = options.translate ?? ((text: string) => text);
   return {
     on: true,
-    field: (doc, path, options) => ({
+    field: (doc, path, fieldOptions) => ({
       "data-ed-doc": docKey(doc),
       "data-ed-field": path,
-      ...(options?.placeholder ? { "data-ed-placeholder": options.placeholder } : {}),
+      ...(fieldOptions?.placeholder ? { "data-ed-placeholder": t(fieldOptions.placeholder) } : {}),
     }),
     block: (doc, path) => ({ "data-ed-doc": docKey(doc), "data-ed-block": path }),
-    entry: (doc, options) => ({
+    entry: (doc, entryOptions) => ({
       "data-ed-doc": docKey(doc),
       "data-ed-entry": "",
-      ...(options?.primary ? { "data-ed-primary": "" } : {}),
-      ...(options?.label ? { "data-ed-label": options.label } : {}),
-      ...(options?.status ? { "data-ed-status": options.status } : {}),
+      ...(entryOptions?.primary ? { "data-ed-primary": "" } : {}),
+      ...(entryOptions?.label ? { "data-ed-label": t(entryOptions.label) } : {}),
+      ...(entryOptions?.status ? { "data-ed-status": entryOptions.status } : {}),
     }),
   };
 }

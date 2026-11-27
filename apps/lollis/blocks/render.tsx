@@ -16,6 +16,7 @@ import {
   getLocale,
   getMarker,
   getProfiles,
+  getStaffLocale,
   getServices,
   getTestimonials,
   presenceLabel,
@@ -25,6 +26,7 @@ import {
   type Site,
 } from "../src/site/data";
 import { localizeHref, REGION, translator, type Translate } from "../src/site/i18n";
+import { staffText, type StaffLocale } from "../src/site/staff-i18n";
 import type { pageBlocks } from "./definitions";
 
 export type PageBlock = BlockItem<(typeof pageBlocks)[number]>;
@@ -42,6 +44,8 @@ interface Context {
   path: string;
   locale: Locale;
   t: Translate;
+  /** Sprache der Verwaltung (Hinweise nur für Bearbeitende). */
+  staffLocale: StaffLocale;
 }
 
 /** Markierung eines Blockfelds; im Bearbeiten-Modus erscheinen leere Felder mit Platzhalter. */
@@ -124,8 +128,8 @@ function Hidden({ ctx, label, reason, entry }: { ctx: Context; label: string; re
   }
   return (
     <Section className="l-section--text" label={label} ctx={ctx}>
-      <p className="l-empty" {...entry}>
-        {reason}
+      <p className="l-empty" lang={ctx.staffLocale === "en" ? "en" : "de-CH"} {...entry}>
+        {staffText(reason, ctx.staffLocale)}
       </p>
     </Section>
   );
@@ -493,7 +497,7 @@ async function Jobs({ block, ctx }: { block: Of<"jobs">; ctx: Context }) {
 }
 
 export async function Blocks({ page, site, hasTitle = false }: { page: Page; site: Site; hasTitle?: boolean }) {
-  const [mark, locale] = await Promise.all([getMarker(), getLocale()]);
+  const [mark, locale, staffLocale] = await Promise.all([getMarker(), getLocale(), getStaffLocale()]);
   const t = translator(locale);
   const ref: DocRef = { collection: "pages", id: page.id };
   return (
@@ -502,7 +506,7 @@ export async function Blocks({ page, site, hasTitle = false }: { page: Page; sit
       {mark.on ? <span hidden {...mark.entry(ref, { primary: true, label: page.title ?? "Seite" })} /> : null}
       {page.content.map((block, index) => {
         // Steht der Seitentitel schon als h1 darüber, trägt kein Block die Hauptüberschrift.
-        const ctx: Context = { site, page, first: index === 0 && !hasTitle, mark, ref, path: `content.${String(index)}`, locale, t };
+        const ctx: Context = { site, page, first: index === 0 && !hasTitle, mark, ref, path: `content.${String(index)}`, locale, t, staffLocale };
         switch (block.type) {
           case "hero":
             return <Hero key={block.id} block={block} ctx={ctx} />;

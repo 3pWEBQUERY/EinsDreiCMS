@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { AGE_COOKIE, AgeGate } from "../../src/site/AgeGate";
 import { EditorMount } from "@einsdrei/cms-editor";
 import { cms } from "../../src/cms";
-import { getCompanyForSearch, getEditor, getLocale, getMarker, getPath, getSite, getT } from "../../src/site/data";
+import { getCompanyForSearch, getEditor, getLocale, getMarker, getPath, getSite, getStaffLocale, getT } from "../../src/site/data";
+import { staffText } from "../../src/site/staff-i18n";
 import { StructuredData } from "../../src/site/StructuredData";
 import { localePath } from "../../einsdrei.config";
 import { REGION } from "../../src/site/i18n";
@@ -41,6 +42,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     getPath(),
     getCompanyForSearch(),
   ]);
+  const staffLocale = await getStaffLocale();
   const base = (process.env.PUBLIC_URL ?? "http://localhost:3000").replace(/\/+$/, "");
   // Bearbeitende sind volljährig angemeldet: kein Altershinweis.
   const confirmed = editor !== null || jar.get(AGE_COOKIE)?.value === "1";
@@ -66,7 +68,9 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         <StructuredData company={company} url={`${base}${localePath(locale, "/")}`} />
         <Reveal />
         {/* Nur für angemeldete Bearbeitende: Besucher erhalten keinen Editor-Code. */}
-        {editor ? <EditorMount cms={cms} user={editor} locale={locale} tools={[{ id: "wochenplan", label: "Wochenplan", panel: <WeekPlan /> }]} /> : null}
+        {editor ? (
+          <EditorMount cms={cms} user={editor} locale={locale} tools={[{ id: "wochenplan", label: staffText("Wochenplan", staffLocale), panel: <WeekPlan locale={staffLocale} /> }]} />
+        ) : null}
       </body>
     </html>
   );

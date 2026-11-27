@@ -46,20 +46,51 @@ function slotOf(profile: ProfileRow, week: ReturnType<typeof weeks>): Slot {
   return announce && !from ? "announce" : "none";
 }
 
-const LABELS: Record<Slot, string> = {
-  current: "Diese Woche",
-  next: "Nächste Woche",
-  announce: "Demnächst (ohne Datum)",
-  none: "Nicht eingeplant",
+const TEXTS = {
+  de: {
+    slots: { current: "Diese Woche", next: "Nächste Woche", announce: "Demnächst (ohne Datum)", none: "Nicht eingeplant" } as Record<Slot, string>,
+    dateLocale: "de-CH",
+    loadFailed: "Die Profile lassen sich nicht laden. Bitte erneut versuchen.",
+    offline: "Keine Verbindung. Bitte erneut versuchen.",
+    profile: "Profil",
+    noName: "Ohne Namen",
+    draftSuffix: " (Entwurf)",
+    loading: "Profile werden geladen …",
+    noConnection: (name: string) => `${name}: keine Verbindung. Bitte erneut versuchen.`,
+    conflict: (name: string) => `${name} wurde inzwischen anderswo geändert. Liste neu geladen – bitte nochmals wählen.`,
+    failed: (name: string, reason: string) => `${name}: ${reason}`,
+    saveFailed: "Speichern nicht möglich.",
+    savedDraft: (name: string, slot: string) => `${name}: als Entwurf gespeichert (${slot}). Sichtbar wird es, wenn eine Person mit Recht veröffentlicht.`,
+    savedLive: (name: string, slot: string) => `${name}: ${slot} – auf der Seite sichtbar.`,
+    weeks: (current: string, next: string) => `Diese Woche: ${current} · Nächste Woche: ${next}`,
+  },
+  en: {
+    slots: { current: "This week", next: "Next week", announce: "Coming soon (no date)", none: "Not scheduled" } as Record<Slot, string>,
+    dateLocale: "en-GB",
+    loadFailed: "The profiles cannot be loaded. Please try again.",
+    offline: "No connection. Please try again.",
+    profile: "Profile",
+    noName: "No name",
+    draftSuffix: " (draft)",
+    loading: "Loading profiles …",
+    noConnection: (name: string) => `${name}: no connection. Please try again.`,
+    conflict: (name: string) => `${name} was changed elsewhere in the meantime. List reloaded – please choose again.`,
+    failed: (name: string, reason: string) => `${name}: ${reason}`,
+    saveFailed: "Saving is not possible.",
+    savedDraft: (name: string, slot: string) => `${name}: saved as a draft (${slot}). It becomes visible when someone with the right publishes it.`,
+    savedLive: (name: string, slot: string) => `${name}: ${slot} – visible on the site.`,
+    weeks: (current: string, next: string) => `This week: ${current} · Next week: ${next}`,
+  },
 };
-
-const DAY = new Intl.DateTimeFormat("de-CH", { day: "numeric", month: "numeric", timeZone: "UTC" });
 
 /**
  * Wochenplan im Live-Editor: Profile mit einem Klick dieser oder nächster Woche zuordnen.
  * Wer veröffentlichen darf, bringt die Änderung sofort auf die Seite; sonst entsteht ein Entwurf.
  */
-export function WeekPlan() {
+export function WeekPlan({ locale }: { locale: "de" | "en" }) {
+  const tx = TEXTS[locale];
+  const LABELS = tx.slots;
+  const DAY = new Intl.DateTimeFormat(tx.dateLocale, { day: "numeric", month: "numeric", timeZone: "UTC" });
   const router = useRouter();
   const baseId = useId();
   const week = weeks();
@@ -73,12 +104,12 @@ export function WeekPlan() {
   const load = useCallback(async () => {
     const response = await fetch(`${API}/profiles?pagination=false&sort=name`, { credentials: "same-origin" }).catch(() => null);
     if (!response?.ok) {
-      setError("Die Profile lassen sich nicht laden. Bitte erneut versuchen.");
+      setError(tx.loadFailed);
       return;
     }
     const body = (await response.json()) as { docs: ProfileRow[] };
     setProfiles(body.docs);
-  }, []);
+  }, [tx]);
 
   useEffect(() => {
     let active = true;
@@ -88,20 +119,20 @@ export function WeekPlan() {
           return;
         }
         if (!response.ok) {
-          setError("Die Profile lassen sich nicht laden. Bitte erneut versuchen.");
+          setError(tx.loadFailed);
           return;
         }
         setProfiles(((await response.json()) as { docs: ProfileRow[] }).docs);
       })
       .catch(() => {
         if (active) {
-          setError("Keine Verbindung. Bitte erneut versuchen.");
+          setError(tx.offline);
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [tx]);
 
   async function assign(profile: ProfileRow, slot: Slot) {
     const presence =
@@ -117,7 +148,7 @@ export function WeekPlan() {
       fetch(`${API}/profiles/${profile.id}`, {
         method: "PATCH",
         credentials: "same-origin",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-einsdrei-locale": locale },
         body: JSON.stringify({ data: { presence }, status, expectedUpdatedAt: profile.updatedAt }),
       });
     let response = await send("published").catch(() => null);
@@ -130,7 +161,7 @@ export function WeekPlan() {
     setPending(null);
     if (!response) {
       setChosen(null);
-      setMessage(`${profile.name ?? "Profil"}: keine Verbindung. Bitte erneut versuchen.`);
+      setMessage(tx.noConnection(profile.name ?? tx.profile));
       return;
     }
     const body = (await response.json().catch(() => null)) as { error?: { message?: string; issues?: { path: string; message: string }[] } } | null;
@@ -138,8 +169,8 @@ export function WeekPlan() {
       const issue = body?.error?.issues?.[0];
       setMessage(
         response.status === 409
-          ? `${profile.name ?? "Profil"} wurde inzwischen anderswo geändert. Liste neu geladen – bitte nochmals wählen.`
-          : `${profile.name ?? "Profil"}: ${issue ? `${issue.path} – ${issue.message}` : (body?.error?.message ?? "Speichern nicht möglich.")}`,
+          ? tx.conflict(profile.name ?? tx.profile)
+          : tx.failed(profile.name ?? tx.profile, issue ? `${issue.path} – ${issue.message}` : (body?.error?.message ?? tx.saveFailed)),
       );
       await load();
       setChosen(null);
@@ -147,8 +178,8 @@ export function WeekPlan() {
     }
     setMessage(
       draftOnly
-        ? `${profile.name ?? "Profil"}: als Entwurf gespeichert (${LABELS[slot]}). Sichtbar wird es, wenn eine Person mit Recht veröffentlicht.`
-        : `${profile.name ?? "Profil"}: ${LABELS[slot]} – auf der Seite sichtbar.`,
+        ? tx.savedDraft(profile.name ?? tx.profile, LABELS[slot])
+        : tx.savedLive(profile.name ?? tx.profile, LABELS[slot]),
     );
     await load();
     setChosen(null);
@@ -163,12 +194,15 @@ export function WeekPlan() {
     );
   }
   if (!profiles) {
-    return <p className="ed-hint">Profile werden geladen …</p>;
+    return <p className="ed-hint">{tx.loading}</p>;
   }
   return (
     <div className="ed-stack">
       <p className="ed-hint">
-        {`Diese Woche: ${DAY.format(new Date(`${week.current.from}T00:00:00Z`))}–${DAY.format(new Date(`${week.current.until}T00:00:00Z`))} · Nächste Woche: ${DAY.format(new Date(`${week.next.from}T00:00:00Z`))}–${DAY.format(new Date(`${week.next.until}T00:00:00Z`))}`}
+        {tx.weeks(
+          `${DAY.format(new Date(`${week.current.from}T00:00:00Z`))}–${DAY.format(new Date(`${week.current.until}T00:00:00Z`))}`,
+          `${DAY.format(new Date(`${week.next.from}T00:00:00Z`))}–${DAY.format(new Date(`${week.next.until}T00:00:00Z`))}`,
+        )}
       </p>
       <p className="ed-saved" role="status" aria-live="polite">
         {message}
@@ -178,8 +212,8 @@ export function WeekPlan() {
         return (
           <fieldset key={profile.id} className="ed-fieldset ed-group" disabled={pending === profile.id}>
             <legend className="ed-label">
-              {profile.name ?? "Ohne Namen"}
-              {profile.status === "draft" ? <span className="ed-label__suffix"> (Entwurf)</span> : null}
+              {profile.name ?? tx.noName}
+              {profile.status === "draft" ? <span className="ed-label__suffix">{tx.draftSuffix}</span> : null}
             </legend>
             <div className="ed-choices">
               {(Object.keys(LABELS) as Slot[]).map((slot) => (
