@@ -22,6 +22,7 @@ import { AuthCard } from "./views/AuthCard.js";
 import { CollectionList, type Query } from "./views/CollectionList.js";
 import { CollectionEntryPage, GlobalEntryPage } from "./views/EntryPage.js";
 import { Shell, type PanelSection } from "./views/Shell.js";
+import { AuditPage, auditAreas } from "./views/AuditPage.js";
 import { InvitePage, LoginEventsPage, UserPage, UsersListPage } from "./views/UsersPages.js";
 import { folderFromQuery, MediaDetailPage, MediaListPage, mediaSections } from "./views/MediaPages.js";
 import { SchemaEditPage, SchemaListPage, SchemaLogPage, schemaSections } from "./views/SchemaPages.js";
@@ -323,6 +324,23 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       );
     }
 
+    // Änderungsprotokoll (nur Administratoren)
+    if (section === "aenderungen") {
+      if (user.role !== ADMIN_ROLE || rest.length > 0) {
+        notFound();
+      }
+      const current = Array.isArray(query.bereich) ? query.bereich[0] : query.bereich;
+      const entries = [
+        { href: `${ctx.basePath}/aenderungen`, label: t("audit.all"), current: !current },
+        ...auditAreas(ctx).map((item) => ({ href: `${ctx.basePath}/aenderungen?bereich=${encodeURIComponent(item.slug)}`, label: item.label, current: current === item.slug })),
+      ];
+      return (
+        <Shell ctx={ctx} user={user} area="audit" panelTitle={t("audit.title")} sections={[{ title: t("audit.area"), entries }]}>
+          <AuditPage ctx={ctx} user={user} query={query} />
+        </Shell>
+      );
+    }
+
     // Benutzer (nur Administratoren)
     if (section === "benutzer") {
       if (user.role !== ADMIN_ROLE) {
@@ -374,6 +392,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       konto: t("shell.account"),
       medien: slug ? t("meta.editImage") : t("media.library"),
       einstellungen: t("settings.title"),
+      aenderungen: t("audit.title"),
       inhaltsmodell: slug === "neu" ? t("schema.newType") : slug === "protokoll" || id === "protokoll" ? t("schema.log") : t("schema.title"),
     };
     let title = titles[section ?? ""] ?? t("meta.admin");

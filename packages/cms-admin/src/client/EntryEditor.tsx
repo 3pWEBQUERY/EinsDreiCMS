@@ -8,6 +8,7 @@ import { ConfirmDialog } from "./ConfirmDialog.js";
 import { blockLabel, fieldId, FieldList, type Data, type RelationOption } from "./FieldEditor.js";
 import { useAdminI18n } from "./i18n.js";
 import { useFocusAfterRender } from "./useFocusAfterRender.js";
+import { SchedulePanel, type ScheduleState } from "./SchedulePanel.js";
 import { VersionHistory } from "./VersionHistory.js";
 
 type Status = "draft" | "published";
@@ -46,6 +47,10 @@ export interface EntryEditorProps {
   canUpload: boolean;
   /** Namen der Personen für den Versionsverlauf (nur, wenn bekannt). */
   people: Record<string, string>;
+  /** Geplante Veröffentlichung; `undefined`: Planen nicht möglich (kein Recht, keine Entwürfe). */
+  schedule?: ScheduleState | null | undefined;
+  /** Änderungsprotokoll dieses Eintrags (nur Administratoren). */
+  historyHref?: string | undefined;
 }
 
 type Pending = "save" | "publish" | "unpublish" | "discard" | "trash" | "restore" | "purge" | null;
@@ -60,7 +65,7 @@ function pickFields(fields: Fields, source: Data): Data {
 
 /** Formular zum Anlegen und Bearbeiten eines Eintrags oder Einzeleintrags. */
 export function EntryEditor(props: EntryEditorProps) {
-  const { kind, slug, noun, fields, drafts, initial, permissions, apiPath, basePath, listHref, relationOptions, locale, canUpload, people } = props;
+  const { kind, slug, noun, fields, drafts, initial, permissions, apiPath, basePath, listHref, relationOptions, locale, canUpload, people, schedule, historyHref } = props;
   const i18n = useAdminI18n();
   const { t, formatDate } = i18n;
   const [entry, setEntry] = useState(initial);
@@ -403,6 +408,18 @@ export function EntryEditor(props: EntryEditorProps) {
             });
           }}
         />
+      ) : null}
+
+      {!isNew && !trashed && drafts && permissions.publish && schedule !== undefined ? (
+        <SchedulePanel endpoint={endpoint} locale={locale?.current} initial={schedule} dirty={dirty} />
+      ) : null}
+
+      {!isNew && historyHref ? (
+        <p className="ed-history-link">
+          <a className="ed-link" href={historyHref}>
+            {t("audit.entryHistory")}
+          </a>
+        </p>
       ) : null}
 
       <ConfirmDialog

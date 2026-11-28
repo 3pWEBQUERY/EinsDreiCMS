@@ -15,6 +15,7 @@ import { ChevronLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { EntryEditor, type EntryState, type LocaleSwitch } from "../client/EntryEditor.js";
 import type { Data, RelationOption } from "../client/FieldEditor.js";
+import type { ScheduleState } from "../client/SchedulePanel.js";
 import type { AdminContext } from "../context.js";
 import type { Query } from "./CollectionList.js";
 
@@ -164,9 +165,17 @@ export async function CollectionEntryPage({
         locale={switcher}
         canUpload={ctx.cms.mediaPermissions(user).create}
         people={await people(ctx, user)}
+        schedule={id !== null && permissions.publish ? await scheduleOf(ctx, { slug: collection.slug, id, locale }) : undefined}
+        historyHref={id !== null && user.role === ADMIN_ROLE ? `${ctx.basePath}/aenderungen?bereich=${collection.slug}&eintrag=${id}` : undefined}
       />
     </>
   );
+}
+
+/** Geplante Veröffentlichung für das Formular (Zeitpunkt als ISO-Text). */
+async function scheduleOf(ctx: AdminContext, target: { slug: string; id?: string; locale: string | undefined }): Promise<ScheduleState | null> {
+  const planned = await ctx.cms.schedule.get(target);
+  return planned ? { publishAt: planned.publishAt.toISOString(), error: planned.error } : null;
 }
 
 export async function GlobalEntryPage({ ctx, user, global, query, href: pageHref, intro }: { ctx: AdminContext; user: AuthUser; global: GlobalConfig; query: Query; href?: string; intro?: string }) {
@@ -210,6 +219,8 @@ export async function GlobalEntryPage({ ctx, user, global, query, href: pageHref
         locale={switcher}
         canUpload={ctx.cms.mediaPermissions(user).create}
         people={await people(ctx, user)}
+        schedule={permissions.publish ? await scheduleOf(ctx, { slug: global.slug, locale }) : undefined}
+        historyHref={user.role === ADMIN_ROLE ? `${ctx.basePath}/aenderungen?bereich=${global.slug}` : undefined}
       />
     </>
   );

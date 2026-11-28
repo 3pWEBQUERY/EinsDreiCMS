@@ -9,10 +9,12 @@ import {
   FieldList,
   LoginForm,
   MediaPickerDialog,
+  SchedulePanel,
   type MediaDto,
+  type ScheduleState,
 } from "@einsdrei/cms-admin/client";
 import type { BlockConfig, BlocksField, RichTextDocument } from "@einsdrei/cms";
-import { ArrowDown, ArrowUp, Copy, ExternalLink, History, PanelLeft, Pencil, Plus, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Copy, ExternalLink, History, PanelLeft, Pencil, Plus, Settings2, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -34,6 +36,7 @@ type Panel =
   | { kind: "block"; key: string; path: string }
   | { kind: "entry"; key: string }
   | { kind: "versions"; key: string }
+  | { kind: "schedule"; key: string }
   | { kind: "tool"; id: string }
   | null;
 
@@ -524,6 +527,12 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
               {tx.versions}
             </button>
           ) : null}
+          {primary?.schema.drafts && permissions[primary.schema.slug]?.publish ? (
+            <button type="button" className="ed-button ed-button--ghost" onClick={() => { openPanel({ kind: "schedule", key: primary.key }); }}>
+              <CalendarClock className="ed-icon" aria-hidden />
+              {tx.schedule}
+            </button>
+          ) : null}
           {tools.map((tool) => (
             <button key={tool.id} type="button" className="ed-button ed-button--ghost" onClick={() => { openPanel({ kind: "tool", id: tool.id }); }}>
               <PanelLeft className="ed-icon" aria-hidden />
@@ -585,6 +594,8 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
                 ? (tools.find((tool) => tool.id === panel.id)?.label ?? tx.tool)
                 : panel.kind === "versions"
                   ? tx.versions
+                  : panel.kind === "schedule"
+                    ? tx.schedule
                   : panel.kind === "block"
                     ? tx.blockNumber(splitBlockPath(panel.path).index + 1)
                     : (panelDoc?.schema.label ?? tx.entry)}
@@ -606,6 +617,9 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
                 }}
                 beforeRestore={() => store.flush()}
               />
+            ) : null}
+            {panel.kind === "schedule" && panelDoc ? (
+              <ScheduleLoader endpoint={store.endpoint(panelDoc.key)} locale={locale?.code} flush={() => store.flush()} />
             ) : null}
             {panel.kind === "entry" && panelDoc ? (
               <FieldList
@@ -985,4 +999,28 @@ function ConflictDialog({ doc, onMine, onTheirs }: { doc: DocState; onMine: () =
       </div>
     </Modal>
   );
+}
+
+/** Lädt die geplante Veröffentlichung des Eintrags und zeigt das Formular zum Planen. */
+function ScheduleLoader({ endpoint, locale, flush }: { endpoint: string; locale: string | undefined; flush: () => Promise<boolean> }) {
+  const [initial, setInitial] = useState<ScheduleState | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    const query = locale ? `?${new URLSearchParams({ locale }).toString()}` : "";
+    void fetch(`${endpoint}/schedule${query}`, { credentials: "same-origin" })
+      .then(async (response) => (response.ok ? ((await response.json()) as ScheduleState | null) : null))
+      .catch(() => null)
+      .then((value) => {
+        if (active) {
+          setInitial(value);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [endpoint, locale]);
+  if (initial === undefined) {
+    return null;
+  }
+  return <SchedulePanel endpoint={endpoint} locale={locale} initial={initial} dirty={false} beforeSubmit={flush} heading={false} />;
 }

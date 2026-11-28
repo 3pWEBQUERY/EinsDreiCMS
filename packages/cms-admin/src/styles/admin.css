@@ -1643,3 +1643,37 @@
   display: grid;
   gap: var(--ed-space-3);
 }
+
+/* Änderungsprotokoll: Auswahl über der Tabelle */
+.ed-audit-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ed-space-3);
+}
+
+.ed-audit-filter .ed-field {
+  margin: 0;
+  min-width: min(100%, var(--ed-field-narrow-width));
+}
+
+/* Geplantes Veröffentlichen */
+.ed-schedule__input {
+  max-width: var(--ed-field-narrow-width);
+}
+
+.ed-schedule__state {
+  margin: 0 0 var(--ed-space-3);
+  color: var(--ed-color-text);
+  font-weight: var(--ed-font-weight-medium);
+}
+
+.ed-schedule__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-space-2);
+}
+
+.ed-history-link {
+  margin: var(--ed-space-4) 0 0;
+}

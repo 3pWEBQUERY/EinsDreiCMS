@@ -66,4 +66,15 @@ function create() {
 
 // Eine Instanz pro Prozess, auch wenn Next.js Module im Entwicklungsmodus neu lädt.
 const holder = globalThis as typeof globalThis & { __lollisCms?: ReturnType<typeof create> };
-export const cms = (holder.__lollisCms ??= create());
+export const cms = (holder.__lollisCms ??= startJobs(create()));
+
+/**
+ * Regelmässige Aufgaben im laufenden Server: geplante Veröffentlichungen (jede Minute) und Aufbewahrung
+ * (stündlich, z. B. Anmeldeprotokoll nach 90 Tagen). Nicht während «next build».
+ */
+function startJobs(instance: ReturnType<typeof create>): ReturnType<typeof create> {
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    instance.startJobs();
+  }
+  return instance;
+}

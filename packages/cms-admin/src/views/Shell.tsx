@@ -1,5 +1,5 @@
 import { ADMIN_ROLE, SITE_SETTINGS, type AuthUser } from "@einsdrei/cms";
-import { Boxes, FileText, ImageIcon, Layers, Settings, Users, X } from "lucide-react";
+import { Boxes, FileText, History, ImageIcon, Layers, Settings, Users, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoutButton } from "../client/LogoutButton.js";
 import { PanelToggle } from "../client/PanelToggle.js";
@@ -21,7 +21,7 @@ interface ShellProps {
   ctx: AdminContext;
   user: AuthUser;
   /** Aktiver Hauptbereich. */
-  area: "content" | "media" | "schema" | "settings" | "users" | "account";
+  area: "content" | "media" | "schema" | "settings" | "audit" | "users" | "account";
   panelTitle: string;
   sections: PanelSection[];
   children: ReactNode;
@@ -79,6 +79,14 @@ export function Shell({ ctx, user, area, panelTitle, sections, children }: Shell
                 <a className="ed-nav__link" href={`${ctx.basePath}/einstellungen`} aria-current={areaCurrent(area, "settings")}>
                   <Settings className="ed-icon" aria-hidden />
                   <span className="ed-nav__label">{t("settings.title")}</span>
+                </a>
+              </li>
+            ) : null}
+            {user.role === ADMIN_ROLE ? (
+              <li>
+                <a className="ed-nav__link" href={`${ctx.basePath}/aenderungen`} aria-current={areaCurrent(area, "audit")}>
+                  <History className="ed-icon" aria-hidden />
+                  <span className="ed-nav__label">{t("audit.title")}</span>
                 </a>
               </li>
             ) : null}

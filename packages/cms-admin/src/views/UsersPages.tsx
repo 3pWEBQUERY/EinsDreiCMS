@@ -1,5 +1,5 @@
 import { localizedText, type AuthUser, type LoginEvent, type UserRecord } from "@einsdrei/cms";
-import { ChevronLeft, UserPlus } from "lucide-react";
+import { ChevronLeft, Download, UserPlus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { InviteForm, UserEditor, type RoleOption } from "../client/UserForms.js";
 import type { AdminContext } from "../context.js";
@@ -128,6 +128,23 @@ export async function UserPage({ ctx, user, id }: { ctx: AdminContext; user: Aut
           {t("users.recentLogins")}
         </h2>
         <LoginEventsTable i18n={ctx.i18n} events={events} showEmail={false} />
+      </section>
+      <section className="ed-section" aria-labelledby="ed-user-privacy">
+        <h2 className="ed-section-heading" id="ed-user-privacy">
+          {t("users.privacyTitle")}
+        </h2>
+        <p className="ed-hint">{t("users.privacyText")}</p>
+        <p>
+          <a className="ed-button" href={`${ctx.apiPath}/users/${record.id}/export`} download={`personendaten-${record.id}.json`}>
+            <Download className="ed-icon" aria-hidden />
+            {t("users.exportData")}
+          </a>
+        </p>
+        <p>
+          <a className="ed-link" href={`${ctx.basePath}/aenderungen?person=${record.id}`}>
+            {t("audit.title")}
+          </a>
+        </p>
       </section>
     </>
   );

@@ -7,5 +7,6 @@ export { AdminI18nProvider, useAdminI18n, useAdminT } from "./client/i18n.js";
 export { MediaPickerDialog } from "./client/ImageInput.js";
 export { LoginForm } from "./client/LoginForm.js";
 export { RichTextEditor } from "./client/RichTextEditor.js";
+export { SchedulePanel, type ScheduleState } from "./client/SchedulePanel.js";
 export { thumbnail, type MediaDto } from "./client/media.js";
 export { adminI18n, type AdminI18n, type AdminMessageKey, type AdminMessageParams, type AdminTranslator, type UiLocale } from "./i18n.js";
