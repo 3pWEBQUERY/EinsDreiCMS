@@ -3,8 +3,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { createJiti } from "jiti";
 import pg from "pg";
-import type { CmsConfig } from "../config/define.js";
-import { createCms } from "../data/client.js";
+import type { CmsConfig, CollectionConfig, GlobalConfig } from "../config/define.js";
+import { createCms, type Cms } from "../data/client.js";
+
+type AnyCms = Cms<readonly CollectionConfig[], readonly GlobalConfig[]>;
 import { CmsError, isCmsError } from "../errors.js";
 import { createSmtpMailer, OutboxMailer } from "../mail/mailer.js";
 import type { RenameHints } from "../migrations/diff.js";
@@ -28,6 +30,9 @@ Befehle:
   user:invite        Person einladen und den Einladungslink ausgeben (z. B. den ersten Administrator)
                      braucht DATABASE_URL, EINSDREI_SECRET, PUBLIC_URL; mit SMTP_URL und MAIL_FROM
                      wird die Einladung zusätzlich per E-Mail verschickt
+  publish:scheduled  fällige geplante Veröffentlichungen ausführen (z. B. als Cron; die App macht das jede Minute)
+  cleanup            Aufbewahrung: Anmeldeprotokoll älter als 90 Tage, abgelaufene Sitzungen und Token löschen
+                     beide brauchen DATABASE_URL, EINSDREI_SECRET, PUBLIC_URL
 
 Optionen:
   --config <datei>      Konfigurationsdatei (Standard: einsdrei.config.ts)
@@ -101,26 +106,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
         return 1;
       }
       case "user:invite": {
-        const { DATABASE_URL: url, EINSDREI_SECRET: secret, PUBLIC_URL: publicUrl } = io.env;
-        if (!url || !secret || !publicUrl) {
-          io.err("DATABASE_URL, EINSDREI_SECRET und PUBLIC_URL müssen gesetzt sein.\n");
-          return 2;
-        }
         if (!parsed.values.email || !parsed.values.role) {
           io.err("Bitte --email und --role angeben.\n");
           return 2;
         }
-        const config = await loadConfig(configFile);
-        const smtp = io.env.SMTP_URL;
-        const from = io.env.MAIL_FROM;
-        const cms = createCms(config, {
-          connectionString: url,
-          secret,
-          publicUrl,
-          siteName: io.env.SITE_NAME ?? new URL(publicUrl).host,
-          mailer: smtp && from ? createSmtpMailer({ url: smtp, from }) : new OutboxMailer(),
-        });
-        try {
+        return await withCms(io, configFile, async (cms) => {
           const result = await cms.auth.inviteUser("system", {
             email: parsed.values.email,
             name: parsed.values.name,
@@ -128,10 +118,26 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
           });
           io.out(`Eingeladen: ${result.user.email} (${result.user.role})\n`);
           io.out(`Einladungslink (7 Tage gültig):\n${result.url}\n`);
-        } finally {
-          await cms.close();
-        }
-        return 0;
+        });
+      }
+      case "publish:scheduled": {
+        return await withCms(io, configFile, async (cms) => {
+          await cms.ready();
+          const result = await cms.schedule.runDue();
+          io.out(`Veröffentlicht: ${String(result.published)}, fehlgeschlagen: ${String(result.failed)}\n`);
+          if (result.failed > 0) {
+            throw new CmsError("Mindestens eine geplante Veröffentlichung ist fehlgeschlagen (Grund in der Verwaltung beim Eintrag).");
+          }
+        });
+      }
+      case "cleanup": {
+        return await withCms(io, configFile, async (cms) => {
+          const result = await cms.auth.cleanup();
+          io.out(
+            `Gelöscht: ${String(result.loginEvents)} Anmeldungen (älter als 90 Tage), ${String(result.sessions)} Sitzungen, ` +
+              `${String(result.tokens)} Einmal-Token, ${String(result.rateLimits)} Zähler\n`,
+          );
+        });
       }
       case "migrate":
       case "migrate:status": {
@@ -194,6 +200,34 @@ export function parseRenames(values: readonly string[]): RenameHints {
     }
   }
   return { tables, columns };
+}
+
+/** Kern mit Datenbank, Schlüssel und Adresse aus der Umgebung öffnen, Aufgabe ausführen, schliessen. */
+async function withCms(io: CliIo, configFile: string, task: (cms: AnyCms) => Promise<void>): Promise<number> {
+  const { DATABASE_URL: url, EINSDREI_SECRET: secret, PUBLIC_URL: publicUrl } = io.env;
+  if (!url || !secret || !publicUrl) {
+    io.err("DATABASE_URL, EINSDREI_SECRET und PUBLIC_URL müssen gesetzt sein.\n");
+    return 2;
+  }
+  const config = await loadConfig(configFile);
+  const smtp = io.env.SMTP_URL;
+  const from = io.env.MAIL_FROM;
+  const cms = createCms(config, {
+    connectionString: url,
+    secret,
+    publicUrl,
+    siteName: io.env.SITE_NAME ?? new URL(publicUrl).host,
+    mailer: smtp && from ? createSmtpMailer({ url: smtp, from }) : new OutboxMailer(),
+    onChangeError: (error) => {
+      io.err(`${error instanceof Error ? error.message : String(error)}\n`);
+    },
+  });
+  try {
+    await task(cms);
+  } finally {
+    await cms.close();
+  }
+  return 0;
 }
 
 async function loadConfig(file: string): Promise<CmsConfig> {

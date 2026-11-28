@@ -2,7 +2,8 @@
  * Nach dem Schreiben: Projekte benachrichtigen (z. B. Zwischenspeicher gezielt erneuern) und
  * Weiterleitungen anlegen, wenn sich die Adresse eines veröffentlichten Eintrags ändert.
  */
-import type { CmsConfig, CollectionConfig } from "../config/define.js";
+import type { AuditRecord } from "../audit/log.js";
+import { titleFieldOf, type CmsConfig, type CollectionConfig } from "../config/define.js";
 import type { MediaApi } from "../media/service.js";
 import type { CollectionApi, GlobalApi } from "./types.js";
 
@@ -39,7 +40,32 @@ interface ChangeContext {
   /** Zugriff mit vollen Rechten (Adressen lesen, Weiterleitungen schreiben). */
   system: () => Record<string, AnyCollection>;
   notify: (change: ContentChange) => Promise<void>;
+  /** Änderungsprotokoll (Fehler werden gemeldet, nicht geworfen). */
+  audit: (record: AuditRecord) => Promise<void>;
   report: (error: unknown) => void;
+}
+
+/** Wer ändert: Person oder System (`null`). */
+export type ChangeActorId = string | null;
+
+function titleOf(collection: CollectionConfig, doc: Doc | null | undefined): string | null {
+  const field = titleFieldOf(collection);
+  const value = field && doc ? doc[field] : undefined;
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
+}
+
+function labelOf(label: unknown, fallback: string): string {
+  if (typeof label === "string") {
+    return label;
+  }
+  if (typeof label === "object" && label !== null) {
+    const values = label as Record<string, unknown>;
+    const value: unknown = values.de ?? Object.values(values)[0];
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+  return fallback;
 }
 
 /** Veröffentlichte Adressen eines Eintrags pro Sprache (nur Sprachen mit eigener Übersetzung). */
@@ -108,17 +134,25 @@ async function addRedirect(ctx: ChangeContext, from: string, to: string): Promis
 const COLLECTION_ACTIONS = ["create", "update", "unpublish", "discardDraft", "restoreVersion", "delete", "restore", "purge"] as const;
 
 /** Umhüllt einen Inhaltstyp: Benachrichtigung und Weiterleitungen nach dem Schreiben. */
-export function watchCollection(store: AnyCollection, collection: CollectionConfig, ctx: ChangeContext): AnyCollection {
+export function watchCollection(
+  store: AnyCollection,
+  collection: CollectionConfig,
+  ctx: ChangeContext,
+  actorId: ChangeActorId = null,
+  auditExtra?: Readonly<Record<string, unknown>>,
+): AnyCollection {
   const locales = ctx.config.localization ? ctx.config.localization.locales.map((locale) => locale.code) : [undefined];
   const wrapped: Record<string, unknown> = Object.create(store) as Record<string, unknown>;
   for (const action of COLLECTION_ACTIONS) {
     const original = ((store as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[action] as (...args: unknown[]) => Promise<unknown>).bind(store);
     wrapped[action] = async (...args: unknown[]) => {
-      const first = args[0] as { id?: string; status?: string } | string | undefined;
+      const first = args[0] as { id?: string; status?: string; locale?: string; data?: Record<string, unknown> } | string | undefined;
       const id = typeof first === "string" ? first : first?.id;
       const publishing = action === "update" && typeof first === "object" && first.status === "published";
       const system = ctx.system()[collection.slug];
       const before = id && system && collection.url ? await publishedUrls(collection, system, id, locales) : new Map<string, string>();
+      // Titel für das Protokoll, bevor ein Eintrag verschwindet.
+      const previous = id && system && (action === "delete" || action === "purge") ? ((await system.findById(id, { trash: "include" } as never).catch(() => null)) as Doc | null) : null;
       const result = (await original(...args)) as Doc | undefined;
       const targetId = id ?? result?.id ?? null;
       const after = targetId && system && collection.url && action !== "purge" ? await publishedUrls(collection, system, targetId, locales) : new Map<string, string>();
@@ -132,6 +166,21 @@ export function watchCollection(store: AnyCollection, collection: CollectionConf
         }
       }
       const created = action === "create" && result?.status === "published";
+      if (targetId) {
+        await ctx
+          .audit({
+            actorId,
+            kind: "collection",
+            slug: collection.slug,
+            entryId: targetId,
+            title: action === "purge" ? null : titleOf(collection, result ?? previous),
+            action: publishing ? "publish" : action,
+            locale: typeof first === "object" ? first.locale : undefined,
+            fields: typeof first === "object" && first.data ? Object.keys(first.data) : undefined,
+            extra: auditExtra,
+          })
+          .catch(ctx.report);
+      }
       await ctx.notify({
         kind: "collection",
         slug: collection.slug,
@@ -149,14 +198,35 @@ export function watchCollection(store: AnyCollection, collection: CollectionConf
 
 const GLOBAL_ACTIONS = ["update", "discardDraft", "restoreVersion"] as const;
 
-export function watchGlobal(store: AnyGlobal, slug: string, drafts: boolean, ctx: ChangeContext): AnyGlobal {
+export function watchGlobal(
+  store: AnyGlobal,
+  slug: string,
+  drafts: boolean,
+  ctx: ChangeContext,
+  actorId: ChangeActorId = null,
+  label?: unknown,
+  auditExtra?: Readonly<Record<string, unknown>>,
+): AnyGlobal {
   const wrapped: Record<string, unknown> = Object.create(store) as Record<string, unknown>;
   for (const action of GLOBAL_ACTIONS) {
     const original = ((store as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[action] as (...args: unknown[]) => Promise<unknown>).bind(store);
     wrapped[action] = async (...args: unknown[]) => {
       const result = await original(...args);
-      const first = args[0] as { status?: string } | undefined;
+      const first = args[0] as { status?: string; locale?: string; data?: Record<string, unknown> } | undefined;
       const publishing = action === "update" && (first?.status === "published" || !drafts);
+      await ctx
+        .audit({
+          actorId,
+          kind: "global",
+          slug,
+          entryId: null,
+          title: labelOf(label, slug),
+          action: publishing ? "publish" : action,
+          locale: first?.locale,
+          fields: first?.data ? Object.keys(first.data) : undefined,
+          extra: auditExtra,
+        })
+        .catch(ctx.report);
       await ctx.notify({ kind: "global", slug, id: null, action: publishing ? "publish" : action, visible: publishing, urls: [] });
       return result;
     };
@@ -165,16 +235,26 @@ export function watchGlobal(store: AnyGlobal, slug: string, drafts: boolean, ctx
 }
 
 /** Bilder: Alternativtext, Fokuspunkt und Löschen ändern, was Besucher sehen. */
-export function watchMedia(api: MediaApi, ctx: ChangeContext): MediaApi {
-  // Die Mediathek ist eine Klasse: Methoden über den Prototyp erben, nur zwei ersetzen.
+export function watchMedia(api: MediaApi, ctx: ChangeContext, actorId: ChangeActorId = null): MediaApi {
+  // Die Mediathek ist eine Klasse: Methoden über den Prototyp erben, nur drei ersetzen.
   const wrapped = Object.create(api) as MediaApi;
+  const audit = (record: Pick<AuditRecord, "entryId" | "title" | "action" | "fields">) =>
+    ctx.audit({ actorId, kind: "media", slug: "media", ...record }).catch(ctx.report);
+  wrapped.upload = async (args) => {
+    const result = await api.upload(args);
+    await audit({ entryId: result.id, title: result.filename, action: "upload" });
+    return result;
+  };
   wrapped.update = async (id, args) => {
     const result = await api.update(id, args);
+    await audit({ entryId: id, title: result.filename, action: "update", fields: Object.keys(args) });
     await ctx.notify({ kind: "media", slug: "media", id, action: "update", visible: true, urls: [] });
     return result;
   };
   wrapped.delete = async (id) => {
+    const previous = await api.findById(id).catch(() => null);
     await api.delete(id);
+    await audit({ entryId: id, title: previous?.filename ?? null, action: "delete" });
     await ctx.notify({ kind: "media", slug: "media", id, action: "delete", visible: true, urls: [] });
   };
   return wrapped;

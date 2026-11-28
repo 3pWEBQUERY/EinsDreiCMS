@@ -2,7 +2,9 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { AuthUser } from "../auth/access.js";
-import { AuthService } from "../auth/service.js";
+import { AuthService, type UserDataExport } from "../auth/service.js";
+import { AuditLog, isMissingTable } from "../audit/log.js";
+import { ScheduleService } from "../schedule/service.js";
 import { extendConfig, type CmsConfig, type CollectionConfig, type GlobalConfig } from "../config/define.js";
 import type { Fields } from "../config/fields.js";
 import { toEntityConfig, type CustomTypeDefinition } from "../custom/definition.js";
@@ -14,7 +16,7 @@ import { MediaService, type MediaApi } from "../media/service.js";
 import type { MediaStorage, StoredFile } from "../media/storage.js";
 import { can, readMode, SYSTEM_ACTOR, type Actor } from "./actor.js";
 import { quoteIdent } from "../model/naming.js";
-import { CHANGES_TABLE, CONTENT_TYPES_TABLE } from "../model/system.js";
+import { CHANGES_TABLE, CONTENT_TYPES_TABLE, MEDIA_TABLE, SCHEDULE_TABLE } from "../model/system.js";
 import { changeKey, watchCollection, watchGlobal, watchMedia, type ChangeContext, type ChangeListener } from "./changes.js";
 import { CollectionStore } from "./collection.js";
 import { EntityContext, type CmsContext } from "./context.js";
@@ -77,6 +79,21 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   readMediaFile(key: string): Promise<StoredFile | null>;
   /** Anmeldung, Benutzer, Sitzungen, Token. */
   readonly auth: AuthService;
+  /** Änderungsprotokoll: wer hat was wann geändert (lesen nur Administratoren). */
+  readonly audit: AuditLog;
+  /** Geplantes Veröffentlichen. */
+  readonly schedule: ScheduleService;
+  /**
+   * Alle Personendaten eines Kontos (revDSG, DSGVO): Konto, Sitzungen, App-Token, Anmeldeprotokoll,
+   * verfasste Einträge, hochgeladene Bilder und Änderungen. Nur Administratoren; wird protokolliert.
+   * Löschen: `auth.deleteUser` (entfernt Konto und Personendaten, Inhalte bleiben ohne Autor).
+   */
+  exportUserData(actor: AuthUser, userId: string): Promise<UserDataFullExport>;
+  /**
+   * Startet die regelmässigen Aufgaben dieses Prozesses: fällige Veröffentlichungen (jede Minute) und
+   * Aufbewahrung (stündlich, z. B. Anmeldeprotokoll nach 90 Tagen). Liefert eine Funktion zum Anhalten.
+   */
+  startJobs(intervalMs?: number): () => void;
   /** E-Mail-Versand des Projekts (SMTP oder Postausgang), z. B. für Module. */
   readonly mailer: Mailer;
   /** Drizzle-Datenbank für eigene Abfragen in Projekten und Modulen. */
@@ -86,6 +103,22 @@ export interface Cms<C extends readonly CollectionConfig[], G extends readonly G
   readonly pool: pg.Pool;
   /** Schliesst den Verbindungspool, sofern er von `createCms` angelegt wurde. */
   close(): Promise<void>;
+}
+
+export interface UserContentExport {
+  kind: "collection" | "global";
+  slug: string;
+  /** Einträge, die die Person angelegt hat oder an deren Entwurf sie zuletzt gearbeitet hat. */
+  entryIds: string[];
+  /** Veröffentlichte Versionen der Person. */
+  versions: number;
+}
+
+export interface UserDataFullExport extends UserDataExport {
+  exportedAt: Date;
+  content: UserContentExport[];
+  media: { id: string; filename: string; createdAt: Date }[];
+  changes: { at: Date; action: string; kind: string; slug: string; entryId: string | null; title: string | null; locale: string | null; fields: string[] }[];
 }
 
 export interface EntityPermissions {
@@ -207,6 +240,7 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     }
     return collections;
   };
+  const auditLog = new AuditLog(db);
   const changes: ChangeContext = {
     get config() {
       return state.config;
@@ -238,27 +272,47 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
         }
       }
     },
+    audit: async (record) => {
+      if (record.action === "purge" && record.entryId) {
+        // Endgültig gelöscht: Die Bezeichnung (z. B. Name einer Person) verschwindet auch aus dem Protokoll.
+        await auditLog.forgetEntry(record.slug, record.entryId);
+      }
+      if ((record.action === "delete" || record.action === "purge") && record.kind === "collection" && record.entryId) {
+        // Im Papierkorb wird nichts mehr veröffentlicht.
+        await db
+          .execute(sql`DELETE FROM ${sql.raw(quoteIdent(SCHEDULE_TABLE))} WHERE "slug" = ${record.slug} AND "entry_id" = ${record.entryId}`)
+          .catch((error: unknown) => {
+            if (!isMissingTable(error)) {
+              throw error;
+            }
+          });
+      }
+      await auditLog.write(record);
+    },
     report,
   };
 
-  const scoped = (actor: Actor): ScopedCms<C, G> => {
+  /** `audit`: wer im Protokoll steht, wenn das nicht der Handelnde ist (geplantes Veröffentlichen läuft mit vollen Rechten). */
+  const scoped = (actor: Actor, audit?: { actorId: string | null; extra: Readonly<Record<string, unknown>> }): ScopedCms<C, G> => {
+    const actorId = audit ? audit.actorId : actor.kind === "user" ? (actor.user?.id ?? null) : null;
     const current = state;
     const collections: Record<string, unknown> = {};
     const globals: Record<string, unknown> = {};
     for (const [slug, store] of Object.entries(raw(actor, current))) {
       const definition = current.collectionConfigs.get(slug);
-      collections[slug] = definition ? watchCollection(store as never, definition, changes) : store;
+      collections[slug] = definition ? watchCollection(store as never, definition, changes, actorId, audit?.extra) : store;
     }
     for (const entityContext of current.entityContexts) {
       if (entityContext.entity.kind === "global") {
         const store = new GlobalStore(entityContext, actor);
-        globals[entityContext.entity.slug] = watchGlobal(store as never, entityContext.entity.slug, entityContext.entity.drafts, changes);
+        const label = current.config.globals.find((global) => global.slug === entityContext.entity.slug)?.label;
+        globals[entityContext.entity.slug] = watchGlobal(store as never, entityContext.entity.slug, entityContext.entity.drafts, changes, actorId, label, audit?.extra);
       }
     }
     return {
       collections: collections as unknown as CollectionsApi<C>,
       globals: globals as unknown as GlobalsApi<G>,
-      media: watchMedia(current.media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }), changes),
+      media: watchMedia(current.media.as(actor.kind === "system" ? { kind: "system" } : { kind: "user", user: actor.user }), changes, actorId),
       collection: (slug) => (Object.hasOwn(collections, slug) ? (collections[slug] as CollectionApi<Fields>) : undefined),
       global: (slug) => (Object.hasOwn(globals, slug) ? (globals[slug] as GlobalApi<Fields>) : undefined),
     };
@@ -353,7 +407,56 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     publicUrl: options.publicUrl.replace(/\/+$/, ""),
     siteName: options.siteName,
     mailer: options.mailer,
+    audit: auditLog,
   });
+
+  const scheduler = new ScheduleService({
+    db,
+    pool,
+    audit: auditLog,
+    kindOf: (slug) => state.config.model.entities.get(slug)?.kind,
+    canPublish: (user, slug) => {
+      const entity = state.config.model.entities.get(slug);
+      return entity ? can({ kind: "user", user }, entity, "publish") : false;
+    },
+    exists: async (slug, id) => {
+      const store = scoped(SYSTEM_ACTOR).collection(slug);
+      return Boolean(store && (await store.findById(id, { draft: true })));
+    },
+    publish: async (item) => {
+      await self.ready();
+      const api = scoped(SYSTEM_ACTOR, { actorId: item.authorId, extra: { scheduled: true } });
+      const locale = item.locale ?? undefined;
+      if (item.kind === "collection") {
+        const store = api.collection(item.slug);
+        if (!store || !item.entryId) {
+          throw new CmsError(`Inhaltstyp «${item.slug}» gibt es nicht mehr.`);
+        }
+        await store.update({ id: item.entryId, status: "published", data: {}, ...(locale ? { locale } : {}) } as never);
+      } else {
+        const store = api.global(item.slug);
+        if (!store) {
+          throw new CmsError(`Einzeleintrag «${item.slug}» gibt es nicht mehr.`);
+        }
+        await store.update({ status: "published", data: {}, ...(locale ? { locale } : {}) } as never);
+      }
+    },
+    report,
+  });
+
+  let jobTimer: ReturnType<typeof setInterval> | undefined;
+  let lastCleanup = 0;
+  const runJobs = async (): Promise<void> => {
+    await scheduler.runDue();
+    if (Date.now() - lastCleanup >= 60 * 60 * 1000) {
+      lastCleanup = Date.now();
+      await auth.cleanup().catch((error: unknown) => {
+        if (!isMissingTable(error)) {
+          report(error);
+        }
+      });
+    }
+  };
 
   const self: Cms<C, G> = {
     get config() {
@@ -407,12 +510,65 @@ export function createCms<C extends readonly CollectionConfig[], G extends reado
     },
     mediaUploadLimit: options.media?.maxUploadBytes ?? 20 * 1024 * 1024,
     auth,
+    audit: auditLog,
     db,
     get tables() {
       return state.tableMap;
     },
     pool,
+    schedule: scheduler,
+    async exportUserData(actor, userId) {
+      const account = await auth.exportUser(actor, userId);
+      const content: UserContentExport[] = [];
+      for (const entity of state.config.model.entities.values()) {
+        const table = sql.raw(quoteIdent(entity.plan.table));
+        const draftCondition = entity.drafts ? sql` OR "draft_author_id" = ${userId}` : sql``;
+        const entries = await db.execute<{ id: string }>(sql`SELECT "id" FROM ${table} WHERE "author_id" = ${userId}${draftCondition} ORDER BY "id"`);
+        const versions = entity.plan.versionsTable
+          ? Number(
+              (await db.execute<{ count: string }>(sql`SELECT count(*) AS "count" FROM ${sql.raw(quoteIdent(entity.plan.versionsTable))} WHERE "author_id" = ${userId}`)).rows[0]
+                ?.count ?? 0,
+            )
+          : 0;
+        if (entries.rows.length > 0 || versions > 0) {
+          content.push({ kind: entity.kind, slug: entity.slug, entryIds: entries.rows.map((row) => row.id), versions });
+        }
+      }
+      const media = await db.execute<{ id: string; filename: string; created_at: Date }>(
+        sql`SELECT "id", "filename", "created_at" FROM ${sql.raw(quoteIdent(MEDIA_TABLE))} WHERE "author_id" = ${userId} ORDER BY "created_at"`,
+      );
+      return {
+        exportedAt: new Date(),
+        ...account,
+        content,
+        media: media.rows.map((row) => ({ id: row.id, filename: row.filename, createdAt: row.created_at })),
+        changes: (await auditLog.byActor(userId)).map((entry) => ({
+          at: entry.createdAt,
+          action: entry.action,
+          kind: entry.kind,
+          slug: entry.slug,
+          entryId: entry.entryId,
+          title: entry.title,
+          locale: entry.locale,
+          fields: entry.fields,
+        })),
+      };
+    },
+    startJobs(intervalMs = 60_000) {
+      if (!jobTimer) {
+        void runJobs();
+        jobTimer = setInterval(() => void runJobs(), intervalMs);
+        // Der Planer hält den Prozess nicht am Leben (Skripte, Tests).
+        jobTimer.unref();
+      }
+      return () => {
+        clearInterval(jobTimer);
+        jobTimer = undefined;
+      };
+    },
     async close() {
+      clearInterval(jobTimer);
+      jobTimer = undefined;
       if (ownsPool) {
         await pool.end();
       }

@@ -95,6 +95,8 @@ export {
   type CreateCmsOptions,
   type MediaPermissions,
   type EntityPermissions,
+  type UserContentExport,
+  type UserDataFullExport,
   type GlobalsApi,
   type ScopedCms,
 } from "./data/client.js";
@@ -125,6 +127,18 @@ export {
   type SocialNetwork,
   type ThemeColors,
 } from "./settings/define.js";
+export {
+  AUDIT_ACTIONS,
+  AuditLog,
+  type AuditAction,
+  type AuditEntry,
+  type AuditFilter,
+  type AuditKind,
+  type AuditPage,
+  type AuditRecord,
+} from "./audit/log.js";
+export { ScheduleService, type ScheduledPublication, type ScheduleRunResult, type ScheduleTarget } from "./schedule/service.js";
+export { LOGIN_EVENT_RETENTION_DAYS, type CleanupResult, type UserDataExport } from "./auth/service.js";
 export { SchemaService, type ContentTypeSummary, type SchemaActor, type SchemaLogEntry, type SchemaPlan } from "./custom/service.js";
 export type {
   CollectionApi,

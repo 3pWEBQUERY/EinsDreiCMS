@@ -265,6 +265,16 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     } else if (action === "invitation" && method === "POST") {
       await cms.auth.resendInvitation(user, id);
       return noContent();
+    } else if (action === "export" && method === "GET") {
+      // Personendaten (revDSG, DSGVO) als Datei zum Herunterladen.
+      const data = await cms.exportUserData(user, id);
+      return new Response(JSON.stringify(data, null, 2), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "content-disposition": `attachment; filename="personendaten-${id}.json"`,
+          "cache-control": "no-store",
+        },
+      });
     }
     throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
   }
@@ -309,6 +319,23 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     const locale = url.searchParams.get("locale");
     const fallback = url.searchParams.get("fallback");
     return { ...(locale ? { locale } : {}), ...(fallback === "false" ? { fallback: false } : {}) };
+  }
+
+  /** Geplantes Veröffentlichen eines Eintrags bzw. Einzeleintrags. */
+  async function handleSchedule(ctx: Context, method: string, target: { slug: string; id?: string }): Promise<Response> {
+    const user = requireUser(ctx);
+    if (method === "GET") {
+      return json(await cms.schedule.get({ ...target, locale: ctx.url.searchParams.get("locale") }));
+    }
+    if (method === "POST") {
+      const body = await readJson(ctx.request);
+      return json(await cms.schedule.schedule(user, { ...target, locale: typeof body.locale === "string" ? body.locale : null }, body.publishAt), 201);
+    }
+    if (method === "DELETE") {
+      await cms.schedule.unschedule(user, { ...target, locale: ctx.url.searchParams.get("locale") });
+      return noContent();
+    }
+    throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
   }
 
   async function handleCollection(ctx: Context, method: string, slug: string, rest: string[]): Promise<Response> {
@@ -368,6 +395,8 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
       return json(await api.unpublish(id));
     } else if (action === "draft" && method === "DELETE" && rest.length === 2) {
       return json(await api.discardDraft(id));
+    } else if (action === "schedule" && rest.length === 2) {
+      return handleSchedule(ctx, method, { slug, id });
     } else if (action === "versions") {
       if (!versionId && method === "GET") {
         return json({ docs: await api.versions(id) });
@@ -387,6 +416,9 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
     const [action, versionId, versionAction] = rest;
     if (action === "draft" && method === "DELETE" && rest.length === 1) {
       return json(await api.discardDraft());
+    }
+    if (action === "schedule" && rest.length === 1) {
+      return handleSchedule(ctx, method, { slug });
     }
     if (action === "versions") {
       if (!versionId && method === "GET") {
@@ -641,6 +673,21 @@ export function createRestHandler(cms: AnyCms, options: RestHandlerOptions = {})
         return handleModule(ctx, method, rest[0], rest.slice(1));
       case "schema":
         return handleSchema(ctx, method, rest);
+      case "audit": {
+        if (method !== "GET" || rest.length > 0) {
+          throw new HttpError(405, "method_not_allowed", "Methode nicht erlaubt.");
+        }
+        const params = ctx.url.searchParams;
+        return json(
+          await cms.audit.list(requireUser(ctx), {
+            slug: params.get("slug") ?? undefined,
+            entryId: params.get("id") ?? undefined,
+            actorId: params.get("actor") ?? undefined,
+            before: params.get("before") ?? undefined,
+            limit: params.has("limit") ? Number(params.get("limit")) : undefined,
+          }),
+        );
+      }
 
       default:
         if (head && cms.config.collections.some((collection) => collection.slug === head)) {

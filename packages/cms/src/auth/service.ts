@@ -18,6 +18,7 @@ import {
   API_TOKENS_TABLE,
   AUTH_TOKENS_TABLE,
   LOGIN_EVENTS_TABLE,
+  RATE_LIMITS_TABLE,
   RECOVERY_CODES_TABLE,
   SESSIONS_TABLE,
   USERS_TABLE,
@@ -28,6 +29,7 @@ import { ADMIN_ROLE, type AuthUser, type RoleConfig } from "./access.js";
 import { hashToken, randomToken, SecretBox } from "./crypto.js";
 import { assertPasswordAllowed, hashPassword, verifyAgainstDummy, verifyPassword } from "./password.js";
 import { RateLimiter } from "./rate-limit.js";
+import type { AuditLog } from "../audit/log.js";
 
 const t = (name: string): SQL => sql.raw(quoteIdent(name));
 const USERS = t(USERS_TABLE);
@@ -36,6 +38,7 @@ const AUTH_TOKENS = t(AUTH_TOKENS_TABLE);
 const API_TOKENS = t(API_TOKENS_TABLE);
 const RECOVERY = t(RECOVERY_CODES_TABLE);
 const LOGIN_EVENTS = t(LOGIN_EVENTS_TABLE);
+const RATE_LIMITS = t(RATE_LIMITS_TABLE);
 
 /** Grenzen gegen das Durchprobieren von Passwörtern und Codes. */
 const LIMITS = {
@@ -120,6 +123,8 @@ export interface AuthServiceOptions {
   mailer: Mailer;
   /** Pfad des Verwaltungsbereichs für Links in E-Mails. */
   adminPath?: string;
+  /** Änderungsprotokoll (Benutzer einladen, ändern, löschen). */
+  audit?: AuditLog;
 }
 
 interface UserRow extends Record<string, unknown> {
@@ -163,6 +168,34 @@ function toUserRecord(row: UserRow): UserRecord {
 }
 
 const INVALID_LOGIN = "E-Mail oder Passwort ist falsch.";
+
+/** Anmeldeprotokoll: so lange aufbewahrt, danach gelöscht (Entscheid Alexander). */
+export const LOGIN_EVENT_RETENTION_DAYS = 90;
+
+export interface UserDataExport {
+  account: {
+    id: string;
+    email: string;
+    name: string | null;
+    role: string;
+    uiLocale: string | null;
+    twoFactorEnabled: boolean;
+    invitationPending: boolean;
+    disabledAt: Date | null;
+    lastLoginAt: Date | null;
+    createdAt: Date;
+  };
+  sessions: { createdAt: Date; lastSeenAt: Date; expiresAt: Date; ip: string | null; userAgent: string | null }[];
+  apiTokens: { name: string; prefix: string; createdAt: Date; expiresAt: Date; lastUsedAt: Date | null; revokedAt: Date | null }[];
+  loginEvents: { createdAt: Date; success: boolean; reason: string; ip: string | null; userAgent: string | null }[];
+}
+
+export interface CleanupResult {
+  loginEvents: number;
+  sessions: number;
+  tokens: number;
+  rateLimits: number;
+}
 
 function requestInfo(info: RequestInfo): RequestInfo {
   return { ip: info.ip, userAgent: info.userAgent };
@@ -339,6 +372,7 @@ export class AuthService {
     await this.db.execute(sql`INSERT INTO ${USERS} ("id", "email", "name", "role") VALUES (${id}, ${email}, ${name}, ${role})`);
     const user = await this.mustUser(id);
     const url = await this.sendInvitation(user, actor === "system" ? null : actor);
+    await this.auditUser(actor, user, "invite", ["email", "role", ...(name ? ["name"] : [])]);
     return { user: toUserRecord(user), url };
   }
 
@@ -593,10 +627,22 @@ export class AuthService {
     if (disable) {
       await this.db.execute(sql`DELETE FROM ${SESSIONS} WHERE "user_id" = ${user.id}`);
     }
+    const changed = [
+      ...(name !== user.name ? ["name"] : []),
+      ...(role !== user.role ? ["role"] : []),
+      ...(disable !== (user.disabled_at !== null) ? ["disabled"] : []),
+    ];
+    if (changed.length > 0) {
+      await this.auditUser(actor, user, "update", changed);
+    }
     return toUserRecord(await this.mustUser(user.id));
   }
 
-  /** Löscht ein Konto samt Sitzungen und Token. Inhalte bleiben erhalten (Autor wird leer). */
+  /**
+   * Löscht ein Konto und alle Personendaten (revDSG, DSGVO): Sitzungen, Token, Wiederherstellungscodes,
+   * Anmeldeprotokoll und Zähler der Anmeldeversuche. Inhalte bleiben erhalten; der Autor wird leer, und im
+   * Änderungsprotokoll erscheint die Person nur noch als «gelöschte Person».
+   */
   async deleteUser(actor: AuthUser, id: string): Promise<void> {
     this.requireAdmin(actor);
     const user = await this.mustUser(id);
@@ -606,7 +652,83 @@ export class AuthService {
     if (user.role === ADMIN_ROLE) {
       await this.requireAnotherAdmin(user.id);
     }
-    await this.db.execute(sql`DELETE FROM ${USERS} WHERE "id" = ${user.id}`);
+    await this.options.audit?.forgetUser(user.id);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`DELETE FROM ${LOGIN_EVENTS} WHERE "user_id" = ${user.id} OR "email" = ${user.email}`);
+      await tx.execute(sql`DELETE FROM ${RATE_LIMITS} WHERE "key" IN (${`login:fail:${user.email}`}, ${`reset:email:${user.email}`}) OR "key" LIKE ${`%:${user.id}`}`);
+      await tx.execute(sql`DELETE FROM ${USERS} WHERE "id" = ${user.id}`);
+    });
+    await this.auditUser(actor, { ...user, email: "" }, "delete", []);
+  }
+
+  /**
+   * Personendaten eines Kontos (revDSG, DSGVO): Konto, Sitzungen, App-Token, Anmeldeprotokoll.
+   * Ohne Geheimnisse (Passwort, Zwei-Faktor-Schlüssel, Token-Hashes). Nur Administratoren.
+   */
+  async exportUser(actor: AuthUser, id: string): Promise<UserDataExport> {
+    this.requireAdmin(actor);
+    const user = await this.mustUser(id);
+    const sessions = await this.db.execute<{ created_at: Date; last_seen_at: Date; expires_at: Date; ip: string | null; user_agent: string | null }>(
+      sql`SELECT "created_at", "last_seen_at", "expires_at", "ip", "user_agent" FROM ${SESSIONS} WHERE "user_id" = ${user.id} ORDER BY "created_at"`,
+    );
+    const tokens = await this.db.execute<{ name: string; token_prefix: string; created_at: Date; expires_at: Date; last_used_at: Date | null; revoked_at: Date | null }>(
+      sql`SELECT "name", "token_prefix", "created_at", "expires_at", "last_used_at", "revoked_at" FROM ${API_TOKENS} WHERE "user_id" = ${user.id} ORDER BY "created_at"`,
+    );
+    const logins = await this.db.execute<{ created_at: Date; success: boolean; reason: string; ip: string | null; user_agent: string | null }>(
+      sql`SELECT "created_at", "success", "reason", "ip", "user_agent" FROM ${LOGIN_EVENTS} WHERE "user_id" = ${user.id} OR "email" = ${user.email} ORDER BY "created_at"`,
+    );
+    await this.auditUser(actor, user, "export", []);
+    return {
+      account: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        uiLocale: user.ui_locale,
+        twoFactorEnabled: user.totp_enabled,
+        invitationPending: user.password_hash === null,
+        disabledAt: user.disabled_at,
+        lastLoginAt: user.last_login_at,
+        createdAt: user.created_at,
+      },
+      sessions: sessions.rows.map((row) => ({ createdAt: row.created_at, lastSeenAt: row.last_seen_at, expiresAt: row.expires_at, ip: row.ip, userAgent: row.user_agent })),
+      apiTokens: tokens.rows.map((row) => ({
+        name: row.name,
+        prefix: row.token_prefix,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at,
+        lastUsedAt: row.last_used_at,
+        revokedAt: row.revoked_at,
+      })),
+      loginEvents: logins.rows.map((row) => ({ createdAt: row.created_at, success: row.success, reason: row.reason, ip: row.ip, userAgent: row.user_agent })),
+    };
+  }
+
+  /** Protokolliert eine Änderung an einem Konto (Bezeichnung: E-Mail-Adresse; leer nach dem Löschen). */
+  private async auditUser(actor: AuthUser | "system", user: Pick<UserRow, "id" | "email">, action: "invite" | "update" | "delete" | "export", fields: string[]): Promise<void> {
+    await this.options.audit?.write({
+      actorId: actor === "system" ? null : actor.id,
+      kind: "user",
+      slug: "users",
+      entryId: user.id,
+      title: user.email || null,
+      action,
+      fields,
+    });
+  }
+
+  /**
+   * Aufbewahrung (Datenschutz): Anmeldeprotokoll nach 90 Tagen, abgelaufene Sitzungen und Einmal-Token,
+   * alte Zähler der Anmeldeversuche. Läuft stündlich mit `startJobs` oder über `einsdrei cleanup`.
+   */
+  async cleanup(): Promise<CleanupResult> {
+    const count = async (query: SQL) => (await this.db.execute(query)).rowCount ?? 0;
+    return {
+      loginEvents: await count(sql`DELETE FROM ${LOGIN_EVENTS} WHERE "created_at" < now() - make_interval(days => ${LOGIN_EVENT_RETENTION_DAYS})`),
+      sessions: await count(sql`DELETE FROM ${SESSIONS} WHERE "expires_at" < now()`),
+      tokens: await count(sql`DELETE FROM ${AUTH_TOKENS} WHERE "expires_at" < now() - interval '1 day' OR "used_at" < now() - interval '1 day'`),
+      rateLimits: await count(sql`DELETE FROM ${RATE_LIMITS} WHERE "window_start" < now() - interval '1 day'`),
+    };
   }
 
   async listLoginEvents(actor: AuthUser, args: { limit?: number; userId?: string } = {}): Promise<LoginEvent[]> {

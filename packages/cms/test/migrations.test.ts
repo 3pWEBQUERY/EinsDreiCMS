@@ -250,6 +250,8 @@ describe("Migrationen", () => {
       "einsdrei_changes",
       "einsdrei_content_types",
       "einsdrei_schema_log",
+      "einsdrei_audit_log",
+      "einsdrei_scheduled",
       "faqs",
       "faqs_versions",
       "site_settings",

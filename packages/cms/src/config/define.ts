@@ -342,7 +342,7 @@ const LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const ROLE_PATTERN = /^[a-z][a-z0-9_]*$/;
 
 /** Slugs, die als Pfade der REST-Schnittstelle belegt sind. */
-export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events", "media", "modules", "files", "schema"]);
+export const RESERVED_SLUGS: ReadonlySet<string> = new Set(["auth", "users", "globals", "openapi", "tokens", "login-events", "media", "modules", "files", "schema", "audit"]);
 
 /** Namen, die das System für eigene Spalten verwendet. */
 export const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set([

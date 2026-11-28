@@ -24,6 +24,10 @@ export const CHANGES_TABLE = "einsdrei_changes";
 export const CONTENT_TYPES_TABLE = "einsdrei_content_types";
 /** Protokoll der Strukturänderungen an eigenen Inhaltstypen (ausgeführtes SQL, wer, wann). */
 export const SCHEMA_LOG_TABLE = "einsdrei_schema_log";
+/** Änderungsprotokoll: wer hat was wann geändert (Inhalte, Medien, Benutzer). */
+export const AUDIT_TABLE = "einsdrei_audit_log";
+/** Geplante Veröffentlichungen. */
+export const SCHEDULE_TABLE = "einsdrei_scheduled";
 
 export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   USERS_TABLE,
@@ -38,6 +42,8 @@ export const SYSTEM_TABLES: ReadonlySet<string> = new Set([
   CHANGES_TABLE,
   CONTENT_TYPES_TABLE,
   SCHEMA_LOG_TABLE,
+  AUDIT_TABLE,
+  SCHEDULE_TABLE,
 ]);
 
 /** Arten von Einmal-Token (Einladung, Passwort zurücksetzen, zweiter Anmeldeschritt). */
@@ -214,7 +220,41 @@ export function buildSystemTables(roles: readonly string[]): TableModel[] {
   schemaLog.foreignKey("author_id", USERS_TABLE, "set null");
   schemaLog.check("action", `${quoteIdent("action")} IN ('create', 'update', 'delete')`);
 
-  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media, changes, contentTypes, schemaLog].map(
+  const audit = table(AUDIT_TABLE, [
+    { name: "actor_id", type: "uuid", notNull: false },
+    { name: "kind", type: "text", notNull: true },
+    { name: "slug", type: "text", notNull: true },
+    { name: "entry_id", type: "text", notNull: false },
+    { name: "title", type: "text", notNull: false },
+    { name: "action", type: "text", notNull: true },
+    { name: "locale", type: "text", notNull: false },
+    { name: "details", type: "jsonb", notNull: true, default: "'{}'::jsonb" },
+    createdAt,
+  ]);
+  audit.index(["created_at"], false);
+  audit.index(["slug", "entry_id"], false);
+  audit.index(["actor_id"], false);
+  audit.foreignKey("actor_id", USERS_TABLE, "set null");
+  audit.check("kind", `${quoteIdent("kind")} IN ('collection', 'global', 'media', 'user')`);
+
+  const scheduled = table(SCHEDULE_TABLE, [
+    { name: "kind", type: "text", notNull: true },
+    { name: "slug", type: "text", notNull: true },
+    // Leer bei Einzeleinträgen bzw. ohne Sprache (eindeutig pro Eintrag und Sprache).
+    { name: "entry_id", type: "text", notNull: true, default: "''" },
+    { name: "locale", type: "text", notNull: true, default: "''" },
+    { name: "publish_at", type: "timestamptz", notNull: true },
+    { name: "author_id", type: "uuid", notNull: false },
+    { name: "error", type: "text", notNull: false },
+    { name: "failed_at", type: "timestamptz", notNull: false },
+    createdAt,
+  ]);
+  scheduled.index(["slug", "entry_id", "locale"], true);
+  scheduled.index(["publish_at"], false);
+  scheduled.foreignKey("author_id", USERS_TABLE, "set null");
+  scheduled.check("kind", `${quoteIdent("kind")} IN ('collection', 'global')`);
+
+  return [users, sessions, authTokens, apiTokens, recoveryCodes, loginEvents, rateLimits, folders, media, changes, contentTypes, schemaLog, audit, scheduled].map(
     (builder) => builder.model,
   );
 }
