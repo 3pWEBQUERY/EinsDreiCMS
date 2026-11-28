@@ -36,6 +36,18 @@ Speichern gelten sie sofort; `app/(site)/layout.tsx` liest sie mit `siteSettings
 genügend Kontrast zu den Hintergründen aus `settings.colors` in `einsdrei.config.ts` – wer dort die Hintergründe
 ändert, passt diese Angaben mit an.
 
+## Betrieb und Datenschutz
+
+- **Änderungen** (nur Administratoren): wer hat was wann geändert, filterbar nach Bereich und Person.
+- **Geplantes Veröffentlichen:** im Formular eines Eintrags oder im Live-Editor («Planen»). Der laufende Server
+  veröffentlicht minutengenau (`cms.startJobs()` in `src/cms.ts`); alternativ `pnpm exec einsdrei publish:scheduled` als Cron.
+- **Personendaten:** Benutzerseite → «Personendaten exportieren»; «Konto löschen» entfernt alle Personendaten.
+  Das Anmeldeprotokoll wird nach 90 Tagen automatisch gelöscht (`pnpm exec einsdrei cleanup` für Cron).
+- **Datensicherung:** `pnpm exec einsdrei backup --verify` sichert Datenbank und Bilder in einen eigenen Bucket
+  (`BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`) oder Ordner
+  (`BACKUP_DIR`) und spielt sie probeweise in eine temporäre Datenbank zurück. `einsdrei backup:list` zeigt die
+  Sicherungen, `einsdrei restore --id <sicherung>` spielt eine zurück (in eine leere Datenbank, sonst `--force`).
+
 ## Kern aktualisieren
 
 Ein Update ist ein Versionssprung: in `package.json` die Versionen der `@einsdrei/*`-Pakete erhöhen (oder `pnpm update`),
@@ -48,3 +60,5 @@ Version eigene Tabellen mit (z. B. 1.1.0 für das Inhaltsmodell), meldet `pnpm e
 - Dienst aus diesem Repository, Root Directory = Ordner dieses Projekts
 - Variablen: `NPM_TOKEN`, `DATABASE_URL` (Postgres-Dienst), `EINSDREI_SECRET`, `PUBLIC_URL`
 - Build: `pnpm install && pnpm build` · Pre-Deploy: `pnpm migrate` · Start: `pnpm start`
+- Datensicherung: zweiter Dienst aus demselben Repository mit Cron (z. B. `17 2 * * *`), Start
+  `pnpm exec einsdrei backup --verify`, Variablen wie oben plus `S3_*` (Medien) und `BACKUP_S3_*` (eigener Bucket)
