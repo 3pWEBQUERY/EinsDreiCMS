@@ -68,6 +68,7 @@ packages/
     src/rest/             REST-Handler (Web-Request → Response), OpenAPI
     src/i18n/             Sprache der Oberfläche (de/en), Übersetzung der Meldungen
     src/custom/           Eigene Inhaltstypen aus der Verwaltung: Definition (JSON), Prüfung, Struktur-Dienst
+    src/settings/         Einstellungen der Website (Einzeleintrag site-settings, Kontrastprüfung, siteSettings())
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
     test/                 Vitest gegen echte Postgres-Instanz
@@ -122,6 +123,7 @@ Pakete werden erst angelegt, wenn sie gebraucht werden (keine leeren Hüllen).
 - **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
 - **Sprachen:** Inhalte von lollis.ch in de (ohne Präfix), en, fr, it (`proxy.ts`, `getLocale()`); Oberflächentexte in `src/site/i18n.ts`. Verwaltung und Editor de/en: Texte nie fest im Code, sondern im Wörterbuch des Pakets; Beschriftungen der Konfiguration als `{ de, en }`; neue Meldungen des Kerns in `packages/cms/src/i18n/messages.ts` ergänzen (Test prüft das).
 - **Zwischenspeicher:** Daten für Besucher nur über `cached(…)` in `src/site/data.ts` lesen; der Schlüssel enthält den Änderungsstand (`cms.contentVersions()`). Bearbeitende lesen nie aus dem Zwischenspeicher.
+- **Einstellungen der Website (Etappe 8):** Name, Logos, Favicon, SEO, Social-Links und Akzentfarben kommen aus dem Einzeleintrag `site-settings` (nur Administratoren ändern ihn). Die Website liest sie über `getSettings()` (lollis) bzw. `siteSettings()` (Vorlage), nie fest im Code; Akzentfarben nur mit `settings.colors` und Kontrastprüfung im Kern.
 - **Eigene Inhaltstypen (Etappe 7):** Administratoren legen sie in der Verwaltung an («Inhaltsmodell»); Strukturänderungen führt der Kern aus und protokolliert sie (`einsdrei_schema_log`), nicht über Migrationsdateien. Vor dem Lesen von `cms.config` in Anfragen `await cms.ready()`; Zugriff ohne Typen über `api.collection(slug)` / `api.global(slug)`. Darstellung in `src/site/CustomContent.tsx` (lollis) bzw. `src/site.tsx` (Vorlage).
 - **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).
 - **Barrierefreiheit prüfen:** jede neue Ansicht in `apps/lollis/e2e` mit axe (keine Verstösse) und per Tastatur.

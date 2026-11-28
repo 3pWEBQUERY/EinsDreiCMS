@@ -28,6 +28,14 @@ Einzeleinträge an. Die Felder werden echte Spalten; jede Änderung zeigt vorher
 protokolliert. Mit «Eigene Seiten auf der Website» erscheinen eine Übersicht und eine Seite pro Eintrag; auf
 beliebigen Seiten zeigen die Blöcke «Einträge» und «Einzeleintrag» die Inhalte. Die Darstellung steht in `src/site.tsx`.
 
+## Einstellungen der Website
+
+Unter «Einstellungen» (nur Administratoren) stehen Name, Logo für helles und dunkles Design, Favicon, Zusatz im Titel,
+Standard-Beschreibung, Vorschaubild beim Teilen, Sperre für Suchmaschinen, Social-Links und Akzentfarben. Nach dem
+Speichern gelten sie sofort; `app/(site)/layout.tsx` liest sie mit `siteSettings()`. Die Akzentfarben prüft der Kern auf
+genügend Kontrast zu den Hintergründen aus `settings.colors` in `einsdrei.config.ts` – wer dort die Hintergründe
+ändert, passt diese Angaben mit an.
+
 ## Kern aktualisieren
 
 Ein Update ist ein Versionssprung: in `package.json` die Versionen der `@einsdrei/*`-Pakete erhöhen (oder `pnpm update`),

@@ -2,6 +2,22 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 28.11.2026 – Etappe 8: Einstellungen der Website
+
+Auftrag Alexander: eine Seite «Einstellungen» mit Logo-Upload usw., die sofort auf die Website wirkt. Seine Entscheide: Marke, Suchmaschinen, Kontakt und Social, Farben; im Kern für alle Projekte; nur Administratoren. Dazu die offenen Punkte aus Etappe 7: Beschriftungen fr/it, Sortierung der Einträge, Administrator im Beispielprojekt.
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Ort | Der Kern bringt den Einzeleintrag `site-settings` mit; `defineConfig` fügt ihn hinzu, `settings: false` schaltet ihn ab. Projekte erhalten die Tabellen über ihre Migration. | Wunsch Alexander: für alle Projekte. Als normaler Einzeleintrag gelten Entwurf/Veröffentlichen, Versionen, Sprachen und REST ohne Sonderweg. |
+| Inhalt | Marke (Name, Logo hell und dunkel, Favicon), Suchmaschinen (Zusatz im Titel, Beschreibung, Teilen-Bild, Sperre), Social-Links (Netzwerk aus fester Liste, Adresse, Bezeichnung), Akzentfarben für helles und dunkles Design. | Auswahl Alexander. Vom Punkt «Kontakt und Social» sind nur die Social-Links gebaut; Telefon, E-Mail und Adresse stehen bei lollis.ch weiterhin in der Seite Kontakt. Ob sie zusätzlich in die Einstellungen sollen, muss Alexander bestätigen. |
+| Farben | Nur die Akzentfarbe, und nur wenn das Projekt die Hintergründe und die Schriftfarbe auf dem Akzent angibt (`settings.colors`). Der Kern prüft WCAG 2.2 AA: mindestens 4.5:1 gegen jeden Hintergrund und gegen die Schrift auf dem Akzent. | Freie Farbwahl ohne Prüfung bricht die Barrierefreiheit. Nur der Akzent ist ohne Neugestaltung austauschbar. |
+| Rechte | Lesen öffentlich (veröffentlichter Stand), Ändern und Veröffentlichen nur Administratoren, serverseitig. | Entscheid Alexander. |
+| Prüfung | Neuer Hook `validate` für Einzeleinträge, läuft nach Zod im Kern; Meldungen am Feld. Social-Links nur mit `https://`. | Regeln, die mehrere Felder betreffen (Kontrast), gehören in den Kern, nicht in den Browser. |
+| Anwendung auf der Website | Über `siteSettings(api, { locale })` bzw. `getSettings()` (lollis, Zwischenspeicher mit Änderungsstand). Fehlt die Tabelle noch, gelten leere Standardwerte. | Wirkt nach dem Speichern sofort; ältere Projekte brechen nicht vor ihrer Migration. |
+| Beschriftungen fr/it | Bezeichnungen eigener Typen, Felder und Optionen nehmen weitere Sprachen der Website an; fehlt eine, gilt Deutsch. | Offener Punkt aus Etappe 7. |
+| Sortierung | Eigene Typen haben eine Reihenfolge auf der Website: Titel, neueste, älteste, manuell (legt ein Zahlenfeld «Reihenfolge» an) oder nach einem einfachen Feld mit Richtung. | Offener Punkt aus Etappe 7. |
+| Version | 1.2.0 (neue Funktionen, keine brechende Änderung). Projekte brauchen die Migration für die Einstellungen. | Pakete gemeinsam versioniert. |
+
 ## 27.11.2026 – Etappe 7: Eigene Inhaltstypen und Einzeleinträge in der Verwaltung
 
 Erweiterung nach dem PRD (Etappe 6 abgenommen), Auftrag Alexander: «eigene Inhaltstypen und Einzeleinträge dynamisch und professionell erstellen, inklusive Anbindung an das Frontend und Live-Bearbeitung». Das PRD sieht Struktur im Code vor («Kunden ändern Inhalt, nicht Struktur»); die Abweichung ist bewusst und auf Administratoren begrenzt.
