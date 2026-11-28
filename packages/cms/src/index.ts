@@ -137,6 +137,18 @@ export {
   type AuditPage,
   type AuditRecord,
 } from "./audit/log.js";
+export {
+  BACKUP_FORMAT,
+  createBackup,
+  listBackups,
+  restoreBackup,
+  type BackupManifest,
+  type BackupOptions,
+  type BackupSummary,
+  type BackupTable,
+  type RestoreOptions,
+  type RestoreResult,
+} from "./backup/backup.js";
 export { ScheduleService, type ScheduledPublication, type ScheduleRunResult, type ScheduleTarget } from "./schedule/service.js";
 export { LOGIN_EVENT_RETENTION_DAYS, type CleanupResult, type UserDataExport } from "./auth/service.js";
 export { SchemaService, type ContentTypeSummary, type SchemaActor, type SchemaLogEntry, type SchemaPlan } from "./custom/service.js";

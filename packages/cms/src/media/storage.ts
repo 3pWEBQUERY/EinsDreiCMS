@@ -2,7 +2,7 @@
  * Speicher für Mediendateien: lokal (Entwicklung, Tests) oder ein S3-kompatibler Bucket
  * (produktiv, z. B. Railway Buckets). Schlüssel sind relative Pfade wie `<id>/640.avif`.
  */
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AwsClient } from "aws4fetch";
 import { CmsError } from "../errors.js";
@@ -19,6 +19,20 @@ export interface MediaStorage {
   get(key: string): Promise<StoredFile | null>;
   /** Fehlende Dateien gelten als gelöscht. */
   delete(keys: readonly string[]): Promise<void>;
+  /** Gibt es die Datei? (Für Sicherungen: nur Neues kopieren.) Ohne diese Methode wird `get` verwendet. */
+  has?(key: string): Promise<boolean>;
+}
+
+/** Gibt es die Datei? Nutzt `has`, sonst `get` (und verwirft den Inhalt). */
+export async function storageHas(storage: MediaStorage, key: string): Promise<boolean> {
+  if (storage.has) {
+    return storage.has(key);
+  }
+  const file = await storage.get(key);
+  if (file && file.body instanceof ReadableStream) {
+    await file.body.cancel();
+  }
+  return file !== null;
 }
 
 const KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9._-]*)*$/;
@@ -60,6 +74,12 @@ export function localMediaStorage(directory: string): MediaStorage {
         }
         throw error;
       }
+    },
+    async has(key) {
+      return stat(resolve(key)).then(
+        (info) => info.isFile(),
+        () => false,
+      );
     },
     async delete(keys) {
       for (const key of keys) {
@@ -133,6 +153,17 @@ export function s3MediaStorage(options: S3StorageOptions): MediaStorage {
         contentType: response.headers.get("content-type") ?? undefined,
         size: length === null ? undefined : Number(length),
       };
+    },
+    async has(key) {
+      const response = await client.fetch(objectUrl(key), { method: "HEAD" });
+      await response.body?.cancel();
+      if (response.status === 404) {
+        return false;
+      }
+      if (!response.ok) {
+        return fail(response, `Prüfen von «${key}»`);
+      }
+      return true;
     },
     async delete(keys) {
       for (const key of keys) {
