@@ -46,6 +46,10 @@ einsdrei migrate                            # ausstehende Migrationen ausführen
 einsdrei migrate:status
 einsdrei migrate:check                      # CI: weicht die Konfiguration von den Migrationen ab?
 einsdrei user:invite --email x --role admin # Person einladen, Link wird ausgegeben (erster Administrator)
+einsdrei publish:scheduled                  # fällige geplante Veröffentlichungen (die App macht das jede Minute)
+einsdrei cleanup                            # Aufbewahrung: Anmeldeprotokoll > 90 Tage, abgelaufene Sitzungen/Token
+einsdrei backup --verify                    # Sicherung (BACKUP_DIR oder BACKUP_S3_*) + Probe-Wiederherstellung
+einsdrei backup:list / einsdrei restore --id <sicherung> [--force]
 pnpm --filter lollis import:wordpress --probe   # Import der alten Seite nur lesen (NODE_USE_ENV_PROXY=1 hinter Proxy)
 pnpm --filter lollis import:wordpress           # einmaliger Import in eine leere Datenbank (--ab-seiten nach Abbruch)
 pnpm --filter lollis exec node --import jiti/register scripts/uebersetzung-startseite.ts   # Startseite en/fr/it als Entwurf
@@ -69,6 +73,9 @@ packages/
     src/i18n/             Sprache der Oberfläche (de/en), Übersetzung der Meldungen
     src/custom/           Eigene Inhaltstypen aus der Verwaltung: Definition (JSON), Prüfung, Struktur-Dienst
     src/settings/         Einstellungen der Website (Einzeleintrag site-settings, Kontrastprüfung, siteSettings())
+    src/audit/            Änderungsprotokoll (einsdrei_audit_log)
+    src/schedule/         Geplantes Veröffentlichen (einsdrei_scheduled, runDue mit Datenbank-Sperre)
+    src/backup/           Datensicherung und Wiederherstellung (einsdrei backup/restore)
     src/cli/              Befehl `einsdrei`
     src/index.ts          Öffentliche Schnittstelle – das Einzige, was Projekte importieren
     test/                 Vitest gegen echte Postgres-Instanz
@@ -123,6 +130,7 @@ Pakete werden erst angelegt, wenn sie gebraucht werden (keine leeren Hüllen).
 - **Formulare:** Fehler am Feld plus Zusammenfassung mit Links; Knöpfe bleiben aktiv (ausser beim Senden); ungespeicherte Änderungen sichtbar und beim Verlassen nachfragen; optionale Felder mit «(optional)».
 - **Sprachen:** Inhalte von lollis.ch in de (ohne Präfix), en, fr, it (`proxy.ts`, `getLocale()`); Oberflächentexte in `src/site/i18n.ts`. Verwaltung und Editor de/en: Texte nie fest im Code, sondern im Wörterbuch des Pakets; Beschriftungen der Konfiguration als `{ de, en }`; neue Meldungen des Kerns in `packages/cms/src/i18n/messages.ts` ergänzen (Test prüft das).
 - **Zwischenspeicher:** Daten für Besucher nur über `cached(…)` in `src/site/data.ts` lesen; der Schlüssel enthält den Änderungsstand (`cms.contentVersions()`). Bearbeitende lesen nie aus dem Zwischenspeicher.
+- **Betrieb (Etappe 9):** Jede Änderung läuft über die Wrapper in `data/changes.ts` und landet im Änderungsprotokoll; neue Schreibwege nie daran vorbei. Projekte starten `cms.startJobs()` im Server (nicht während `next build`). Personendaten nur über `auth.deleteUser`/`cms.exportUserData` löschen bzw. exportieren. Neue Systemtabellen brauchen eine Projekt-Migration und erscheinen in der Sicherung automatisch.
 - **Einstellungen der Website (Etappe 8):** Name, Logos, Favicon, SEO, Social-Links und Akzentfarben kommen aus dem Einzeleintrag `site-settings` (nur Administratoren ändern ihn). Die Website liest sie über `getSettings()` (lollis) bzw. `siteSettings()` (Vorlage), nie fest im Code; Akzentfarben nur mit `settings.colors` und Kontrastprüfung im Kern.
 - **Eigene Inhaltstypen (Etappe 7):** Administratoren legen sie in der Verwaltung an («Inhaltsmodell»); Strukturänderungen führt der Kern aus und protokolliert sie (`einsdrei_schema_log`), nicht über Migrationsdateien. Vor dem Lesen von `cms.config` in Anfragen `await cms.ready()`; Zugriff ohne Typen über `api.collection(slug)` / `api.global(slug)`. Darstellung in `src/site/CustomContent.tsx` (lollis) bzw. `src/site.tsx` (Vorlage).
 - **Live-Bearbeitung:** Komponenten markieren Felder nur über `getMarker()` (`mark.field`, `mark.block`, `mark.entry`); Besucher erhalten keine Markierungen und keinen Editor-Code (Browser-Test `editor.spec.ts`).

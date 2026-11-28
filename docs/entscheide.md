@@ -2,6 +2,25 @@
 
 Ergänzt die «Getroffenen Entscheide» im PRD. Neueste zuoberst.
 
+## 28.11.2026 – Etappe 9: Betrieb und Datenschutz
+
+Auftrag Alexander: mit dem CMS weitermachen; aus der PRD fehlten noch die Punkte unter «Betrieb und Datenschutz». Seine Entscheide: alle vier Punkte (geplantes Veröffentlichen, Änderungsprotokoll, Export und Löschung von Personendaten, Datensicherung), Sicherung mit eigenem Befehl, minutengenaues Veröffentlichen, Anmeldeprotokoll 90 Tage.
+
+| Thema | Entscheid | Begründung |
+| --- | --- | --- |
+| Änderungsprotokoll | Systemtabelle `einsdrei_audit_log`, geschrieben nach jeder Änderung über dieselbe Stelle wie die Benachrichtigung (Verwaltung, Live-Editor, REST, Skripte). Inhalte, Einzeleinträge, Medien, Benutzer. Lesen nur Administratoren. | Ein Weg für alles, kein zweiter Pfad an den Regeln vorbei. |
+| Entwürfe im Protokoll | Speicherungen desselben Eintrags durch dieselbe Person innert 10 Minuten werden zu einer Zeile zusammengefasst (Felder vereinigt). | Der Live-Editor sichert laufend; sonst entstünden Hunderte Zeilen pro Sitzung. |
+| Datenschutz im Protokoll | Endgültig gelöschte Einträge verlieren ihren Titel im Protokoll; gelöschte Personen erscheinen als «Gelöschte Person», ihre E-Mail-Adresse verschwindet. | Bilder und Angaben dargestellter Personen müssen vollständig entfernbar sein (PRD lollis.ch). |
+| Geplantes Veröffentlichen | Eigene Systemtabelle `einsdrei_scheduled` (pro Eintrag und Sprache), statt einer Spalte in jeder Inhaltstabelle. Planen/Aufheben nur mit Recht «Veröffentlichen». Veröffentlicht wird der dann gespeicherte Stand; im Protokoll steht die Person, die geplant hat, mit «Automatisch (geplant)». | Keine Migration jeder Inhaltstabelle; Rechte wie beim Veröffentlichen. |
+| Ausführung | `cms.startJobs()` im laufenden Server: jede Minute fällige Veröffentlichungen, stündlich Aufbewahrung. Eine Datenbank-Sperre (Advisory Lock) lässt bei mehreren Prozessen nur einen arbeiten. Fehler (z. B. Pflichtfeld leer) bleiben beim Eintrag sichtbar und werden nicht wiederholt. Zusätzlich `einsdrei publish:scheduled` für Cron. | Entscheid Alexander: minutengenau, ohne zusätzlichen Dienst. |
+| Papierkorb | Ein Eintrag im Papierkorb verliert seine Planung. | Aus dem Papierkorb wird nichts veröffentlicht. |
+| Personendaten | Export (JSON) und Löschen nur durch Administratoren. Löschen entfernt Konto, Sitzungen, Token, Wiederherstellungscodes, Anmeldeprotokoll (auch fehlgeschlagene Versuche mit der E-Mail) und Zähler; Inhalte bleiben ohne Autor. Export wird protokolliert. | revDSG/DSGVO; Inhalte gehören dem Kunden, nicht der Person. |
+| Aufbewahrung | Anmeldeprotokoll 90 Tage, abgelaufene Sitzungen und Einmal-Token, Zähler nach einem Tag. | Entscheid Alexander (90 Tage). |
+| Datensicherung | Eigener Befehl `einsdrei backup` ohne `pg_dump`: alle Tabellen in einem Schnappschuss als JSON-Zeilen (gzip), Mediendateien einmalig unter `files/` (nur Neues kopieren), 30 Sicherungen behalten (lollis.ch). Ziel ist ein eigener Bucket («sicherung», Amsterdam), nicht der Medien-Bucket. | Entscheid Alexander; unabhängig vom Anbieter, kein Postgres-Werkzeug im Container nötig. |
+| Getestete Wiederherstellung | `--verify` spielt jede Sicherung in eine temporäre Datenbank zurück (Migrationen, eigene Inhaltstypen, Daten), vergleicht die Zeilen pro Tabelle und prüft alle Dateien; danach wird die Datenbank entfernt. Läuft täglich auf Railway mit. | PRD: «mit getesteter Wiederherstellung» – nicht nur einmal im Test, sondern bei jeder Sicherung. |
+| Leiste des Live-Editors | Eigener beschrifteter Bereich statt `<header>`. | Nur ein «banner» pro Seite (axe best-practice). |
+| Version | 1.3.0 (neue Funktionen, keine brechende Änderung). Projekte brauchen eine Migration für die zwei neuen Systemtabellen. | Pakete gemeinsam versioniert. |
+
 ## 28.11.2026 – Etappe 8: Einstellungen der Website
 
 Auftrag Alexander: eine Seite «Einstellungen» mit Logo-Upload usw., die sofort auf die Website wirkt. Seine Entscheide: Marke, Suchmaschinen, Kontakt und Social, Farben; im Kern für alle Projekte; nur Administratoren. Dazu die offenen Punkte aus Etappe 7: Beschriftungen fr/it, Sortierung der Einträge, Administrator im Beispielprojekt.
