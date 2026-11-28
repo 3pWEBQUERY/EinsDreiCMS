@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
 import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
+import { useFocusAfterRender } from "./useFocusAfterRender.js";
 
 interface Props {
   apiPath: string;
@@ -19,6 +20,7 @@ export function InvitationForm({ apiPath, basePath, token, minLength }: Props) {
   const [message, setMessage] = useState<string | undefined>();
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const focusAfterRender = useFocusAfterRender();
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,7 +37,7 @@ export function InvitationForm({ apiPath, basePath, token, minLength }: Props) {
       const tokenIssue = issueFor(result.issues, "token");
       setMessage(tokenIssue ?? (result.issues.length > 0 ? t("common.checkMarkedFields") : result.message));
       setIssues(result.issues);
-      requestAnimationFrame(() => alertRef.current?.focus());
+      focusAfterRender(alertRef);
       return;
     }
     window.location.assign(basePath);

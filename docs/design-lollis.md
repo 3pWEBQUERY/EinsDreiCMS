@@ -84,7 +84,7 @@ Der Titel des Stimmungsbilds liegt auf einem Verlauf zu `rgb(18 16 19 / 72 %)` u
 
 ## Aufbau
 
-- **Kopfleiste:** Logo (Wortmarke in Fraunces) links, Navigation, Themen-Umschalter, rechts «Anrufen». Auf dem Handy: Menü-Schaltfläche und eine feste Leiste «Anrufen» am unteren Rand.
+- **Kopfleiste:** Logo (Wortmarke in Fraunces oder Logo aus den Einstellungen) links, Navigation, Sprachwahl (Knopf mit Kürzel, darunter die Liste der Sprachen), Themen-Umschalter, rechts «Anrufen». Auf dem Handy: Menü-Schaltfläche und eine feste Leiste «Anrufen» am unteren Rand.
 - **Startseite:** Stimmungsbild mit kurzer Überschrift und zwei Aktionen (Girls diese Woche, Preise) → Profile der aktuellen Woche → Happy-Hour-Hinweis → Willkommenstext → Zimmer (Bild und Text) → Ambiente → Kundenstimmen → Öffnungszeiten und Anfahrt.
 - **Fusszeile:** Öffnungszeiten, Adresse, Kontakt, Datenschutz, FAQ.
 - Alle Abschnitte der Startseite sind Blöcke aus dem CMS (Inhaltstyp «Seiten», Adresse `start`) und dort umzustellen.

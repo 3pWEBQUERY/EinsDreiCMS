@@ -4,6 +4,7 @@ import { useRef, useState, type SubmitEvent } from "react";
 import { apiRequest, issueFor, type FieldIssue } from "./api.js";
 import { useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
+import { useFocusAfterRender } from "./useFocusAfterRender.js";
 
 interface Props {
   apiPath: string;
@@ -25,11 +26,12 @@ export function LoginForm({ apiPath, next = "/", onSuccess, email }: Props) {
   const [message, setMessage] = useState<string | undefined>();
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const focusAfterRender = useFocusAfterRender();
 
   function fail(text: string, fieldIssues: FieldIssue[] = []) {
     setMessage(text);
     setIssues(fieldIssues);
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusAfterRender(alertRef);
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {

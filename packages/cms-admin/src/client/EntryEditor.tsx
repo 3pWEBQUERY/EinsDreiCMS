@@ -7,6 +7,7 @@ import { apiRequest, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { blockLabel, fieldId, FieldList, type Data, type RelationOption } from "./FieldEditor.js";
 import { useAdminI18n } from "./i18n.js";
+import { useFocusAfterRender } from "./useFocusAfterRender.js";
 import { VersionHistory } from "./VersionHistory.js";
 
 type Status = "draft" | "published";
@@ -71,6 +72,7 @@ export function EntryEditor(props: EntryEditorProps) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const focusAfterRender = useFocusAfterRender();
 
   const isNew = entry.id === null && kind === "collection";
   const trashed = entry.deletedAt !== null;
@@ -109,17 +111,17 @@ export function EntryEditor(props: EntryEditorProps) {
   function fail(status: number, text: string, fieldIssues: FieldIssue[]) {
     if (status === 401) {
       setMessage({ kind: "session", text });
-      requestAnimationFrame(() => alertRef.current?.focus());
+      focusAfterRender(alertRef);
       return;
     }
     if (status === 422 && fieldIssues.length > 0) {
       setIssues(fieldIssues);
       setMessage(null);
-      requestAnimationFrame(() => summaryRef.current?.focus());
+      focusAfterRender(summaryRef);
       return;
     }
     setMessage({ kind: "error", text });
-    requestAnimationFrame(() => alertRef.current?.focus());
+    focusAfterRender(alertRef);
   }
 
   async function save(status: Status, action: Exclude<Pending, null>) {

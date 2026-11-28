@@ -7,6 +7,7 @@ import { apiRequest, issueFor, type FieldIssue } from "./api.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { useAdminI18n, useAdminT } from "./i18n.js";
 import { TextField } from "./TextField.js";
+import { useFocusAfterRender } from "./useFocusAfterRender.js";
 
 const DATE: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeZone: "Europe/Zurich" };
 
@@ -36,6 +37,7 @@ function useFeedback() {
   const [state, setState] = useState<FeedbackState | null>(null);
   const [issues, setIssues] = useState<FieldIssue[]>([]);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  const focusAfterRender = useFocusAfterRender();
   return {
     state,
     issues,
@@ -47,7 +49,7 @@ function useFeedback() {
     error(text: string, fieldIssues: FieldIssue[] = []) {
       setIssues(fieldIssues);
       setState({ kind: "error", text: fieldIssues.length > 0 ? t("common.checkMarkedFields") : text });
-      requestAnimationFrame(() => alertRef.current?.focus());
+      focusAfterRender(alertRef);
     },
     reset() {
       setState(null);

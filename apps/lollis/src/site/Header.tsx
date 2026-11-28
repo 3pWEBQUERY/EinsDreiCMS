@@ -1,6 +1,7 @@
 import { Phone } from "lucide-react";
 import type { Marker } from "@einsdrei/cms-editor";
 import { LOCALES, localePath, type Locale } from "../../einsdrei.config";
+import { LanguageMenu } from "./LanguageMenu";
 import { MenuToggle } from "./MenuToggle";
 import { NavList } from "./NavList";
 import { ThemeToggle } from "./ThemeToggle";
@@ -17,29 +18,10 @@ interface Props {
   path: string;
 }
 
-/** Sprachumschalter: dieselbe Seite in den anderen Sprachen (Kürzel, ausgeschrieben für Screenreader). */
+/** Sprachumschalter: dieselbe Seite in den anderen Sprachen, als Knopf mit aufklappender Liste. */
 function LanguageSwitch({ locale, path, t }: { locale: Locale; path: string; t: Translate }) {
-  return (
-    <nav className="l-langs" aria-label={t("languageNav")}>
-      <ul className="l-langs__list">
-        {LOCALES.map((option) => (
-          <li key={option.code}>
-            <a
-              className="l-langs__link"
-              href={localePath(option.code, path)}
-              hrefLang={REGION[option.code].lang}
-              lang={REGION[option.code].lang}
-              aria-current={option.code === locale ? "true" : undefined}
-            >
-              {/* Sichtbar das Kürzel, vorgelesen «FR – Français» (das Sichtbare steckt im Namen). */}
-              {option.code.toUpperCase()}
-              <span className="l-sr-only">{` – ${option.label}`}</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
+  const options = LOCALES.map((option) => ({ code: option.code, label: option.label, href: localePath(option.code, path), lang: REGION[option.code].lang }));
+  return <LanguageMenu current={locale} options={options} label={t("languageNav")} />;
 }
 
 /** Logo aus den Einstellungen (helles und dunkles Design), sonst der Name als Text. */

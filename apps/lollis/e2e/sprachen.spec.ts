@@ -111,8 +111,17 @@ test.describe("Sprachen, SEO und Zwischenspeicher", () => {
     expect(await hreflang(page)).toEqual(expected);
     expect(await canonical(page)).toBe(`/fr/${SLUG}`);
     const languages = page.getByRole("navigation", { name: "Langue" });
-    await expect(languages.getByRole("link", { name: "FR – Français" })).toHaveAttribute("aria-current", "true");
-    await expect(languages.getByRole("link", { name: "DE – Deutsch" })).toHaveAttribute("href", `/${SLUG}`);
+    const toggle = languages.getByRole("button", { name: "Langue: FR – Français" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(languages.getByRole("link")).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(languages.getByRole("link", { name: "Français" })).toHaveAttribute("aria-current", "true");
+    await expect(languages.getByRole("link", { name: "Deutsch" })).toHaveAttribute("href", `/${SLUG}`);
+    expect(await axe(page)).toEqual([]);
+    // Klick daneben schliesst die Liste.
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(await axe(page)).toEqual([]);
 
     // Englisch ist nicht übersetzt: deutscher Inhalt, als Deutsch ausgezeichnet, kanonisch die deutsche Seite.
@@ -129,6 +138,43 @@ test.describe("Sprachen, SEO und Zwischenspeicher", () => {
     const response = await page.request.get(`/de/${SLUG}`, { maxRedirects: 0 });
     expect(response.status()).toBe(308);
     expect(response.headers().location).toBe(`/${SLUG}`);
+    await context.close();
+  });
+
+  test("Sprachwahl im Kopf: Knopf mit Liste, per Tastatur bedienbar (Enter, Tab, Escape) und im Handy-Menü", async ({ browser }) => {
+    const { context, page } = await visitor(browser);
+    await page.goto(`/${SLUG}`);
+    const toggle = page.getByRole("button", { name: "Sprache: DE – Deutsch" });
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Deutsch" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "English" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toBeFocused();
+
+    // Fokus verlässt die Liste: sie schliesst sich.
+    await page.keyboard.press("Enter");
+    for (let index = 0; index < 5; index += 1) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    // Auswahl wechselt die Sprache derselben Seite.
+    await toggle.click();
+    await page.getByRole("link", { name: "Français" }).click();
+    await expect(page).toHaveURL(`${E2E_URL}/fr/${SLUG}`);
+
+    // Handy: im aufgeklappten Menü öffnet die Liste unter dem Knopf, ohne Querscrollen.
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.getByRole("button", { name: "Ouvrir le menu" }).click();
+    await page.getByRole("button", { name: "Langue: FR – Français" }).click();
+    await expect(page.getByRole("link", { name: "Italiano" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await axe(page)).toEqual([]);
     await context.close();
   });
 
