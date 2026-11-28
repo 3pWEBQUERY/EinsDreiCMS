@@ -17,9 +17,9 @@ import { alternates } from "./seo";
 
 type Doc = Record<string, unknown>;
 
-/** Beschriftung aus der Definition: Englisch auf /en, sonst Deutsch. */
+/** Beschriftung aus der Definition in der Sprache der Seite (z. B. Französisch auf /fr), sonst Deutsch. */
 export function labelIn(label: CustomField["label"], locale: Locale): string {
-  return (locale === "en" ? label.en : undefined) ?? label.de;
+  return label[locale] ?? label.de;
 }
 
 function isImage(value: unknown): value is MediaRef {

@@ -201,6 +201,25 @@ describe("Eigene Inhaltstypen und Einzeleinträge (in der Verwaltung angelegt)",
     expect(issuesOf(typeError).map((issue) => issue.path)).toContain("fields.f3role0.type");
   });
 
+  it("Beschriftungen in weiteren Sprachen der Website und Sortierung der Einträge", async () => {
+    const { definition } = await cms.schema.get(admin, "team");
+    const next = {
+      ...definition,
+      labels: { singular: { ...definition.labels.singular, fr: "Personne" }, plural: { ...definition.labels.plural, fr: "Équipe" } },
+      fields: definition.fields.map((entry) => (entry.id === "f1name0" ? { ...entry, label: { de: "Name", fr: "Nom", it: "Nome", xx_ungueltig: "weg" } } : entry)),
+      sort: { field: "createdAt", direction: "desc" as const },
+    };
+    const plan = await cms.schema.plan(admin, next, { slug: "team" });
+    expect(plan.definition?.labels.plural.fr).toBe("Équipe");
+    expect(plan.definition?.fields.find((entry) => entry.id === "f1name0")?.label).toEqual({ de: "Name", fr: "Nom", it: "Nome" });
+    expect(plan.statements).toEqual([]);
+    await cms.schema.save(admin, next, { slug: "team" });
+    expect((await cms.schema.get(admin, "team")).definition.sort).toEqual({ field: "createdAt", direction: "desc" });
+    // Sortieren nur nach einfachen Feldern auf oberster Ebene.
+    const invalid = await cms.schema.plan(admin, { ...next, sort: { field: "f7links", direction: "asc" } }, { slug: "team" }).catch((error: unknown) => error);
+    expect(issuesOf(invalid).map((issue) => issue.path)).toContain("sort");
+  });
+
   it("eindeutig machen scheitert verständlich, wenn Werte doppelt sind; nichts wird halb geändert", async () => {
     const api = present(cms.system.collection("team"));
     await api.create({ data: { name: "Ben", adresse: "ben", mobile: "079 000 00 00" } });
@@ -232,7 +251,7 @@ describe("Eigene Inhaltstypen und Einzeleinträge (in der Verwaltung angelegt)",
     expect(hasErrorCode(page, "validation")).toBe(true);
     const pages = present(cms.config.collections.find((collection) => collection.slug === "pages"));
     const blocks = (pages.fields.content as unknown as { blocks: { slug: string; fields: Record<string, { options?: unknown }> }[] }).blocks;
-    expect(blocks.find((block) => block.slug === "entries")?.fields.contentType?.options).toEqual([{ value: "team", label: { de: "Team", en: "Team" } }]);
+    expect(blocks.find((block) => block.slug === "entries")?.fields.contentType?.options).toEqual([{ value: "team", label: { de: "Team", en: "Team", fr: "Équipe" } }]);
     expect(blocks.find((block) => block.slug === "single")?.fields.contentType?.options).toEqual([{ value: "oeffnungszeiten", label: { de: "Öffnungszeiten", en: "Opening hours" } }]);
   });
 

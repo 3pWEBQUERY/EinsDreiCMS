@@ -80,7 +80,10 @@ export async function getCustomEntries(definition: CustomTypeDefinition, limit =
   if (!collection) {
     return [];
   }
-  const docs = (await collection.find({ limit })).docs as CustomDoc[];
+  // Reihenfolge aus dem Inhaltsmodell (Verwaltung → Inhaltsmodell → «Reihenfolge auf der Website»).
+  const sortName = definition.sort ? (definition.sort.field === "createdAt" ? "createdAt" : topFieldName(definition, definition.sort.field)) : (topFieldName(definition, definition.titleField) ?? definition.fields.find((field) => field.type === "text")?.name);
+  const sort = sortName ? [definition.sort?.direction === "desc" ? `-${sortName}` : sortName] : ["-createdAt"];
+  const docs = (await collection.find({ limit, sort })).docs as CustomDoc[];
   return staff ? Promise.all(docs.map(async (doc) => ((await collection.findById(doc.id, { draft: true })) as CustomDoc | null) ?? doc)) : docs;
 }
 

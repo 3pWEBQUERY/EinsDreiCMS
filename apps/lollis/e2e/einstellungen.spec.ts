@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { ADMIN, EDITOR, PASSWORD, testCms } from "./helpers";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { EDITOR, signedInContext, testCms } from "./helpers";
 import { E2E_URL } from "./env";
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -20,22 +20,7 @@ async function axe(page: Page): Promise<string[]> {
   });
 }
 
-type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
-const sessions = new Map<string, StorageState>();
-
-async function signedIn(browser: Browser, email = ADMIN.email): Promise<{ context: BrowserContext; page: Page }> {
-  let state = sessions.get(email);
-  if (!state) {
-    const fresh = await browser.newContext();
-    const response = await fresh.request.post("/api/v1/auth/login", { data: { email, password: PASSWORD }, headers: { origin: E2E_URL } });
-    expect(response.status()).toBe(200);
-    state = await fresh.storageState();
-    sessions.set(email, state);
-    await fresh.close();
-  }
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", storageState: state });
-  return { context, page: await context.newPage() };
-}
+const signedIn = signedInContext;
 
 async function visitor(browser: Browser, colorScheme: "light" | "dark" = "dark") {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce", colorScheme });
@@ -109,9 +94,16 @@ test.describe("Einstellungen der Website", () => {
     }
     expect(await (await request.get("/robots.txt")).text()).toMatch(/Disallow: \/\s*$/m);
 
-    // Sperre wieder aufheben (andere Tests prüfen robots.txt und die Sitemap).
+    // Zurücksetzen: Andere Tests prüfen Titel, robots.txt und Sitemap mit den Standardwerten.
     const again = testCms();
-    await again.cms.system.global("site-settings")?.update({ data: { seo: { noIndex: false } } });
+    await again.cms.system.global("site-settings")?.update({
+      data: {
+        brand: { siteName: null, logoLight: null, logoDark: null, favicon: null },
+        seo: { titleSuffix: null, description: null, shareImage: null, noIndex: false },
+        social: [],
+        colors: { accentLight: null, accentDark: null },
+      },
+    });
     await again.cms.close();
     expect(await (await request.get("/robots.txt")).text()).toContain("Disallow: /admin");
   });

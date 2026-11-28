@@ -4,8 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { ADMIN, EDITOR, PASSWORD, testCms } from "./helpers";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { EDITOR, signedInContext, testCms } from "./helpers";
 import { E2E_URL } from "./env";
 
 const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -19,25 +19,7 @@ async function axe(page: Page): Promise<string[]> {
   });
 }
 
-type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
-const sessions = new Map<string, StorageState>();
-
-/** Angemeldet (eine Anmeldung pro Person, die Anmeldung ist pro Adresse begrenzt). */
-async function signedIn(browser: Browser, email = ADMIN.email): Promise<{ context: BrowserContext; page: Page }> {
-  const options = { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" as const };
-  let state = sessions.get(email);
-  if (!state) {
-    const fresh = await browser.newContext(options);
-    const response = await fresh.request.post("/api/v1/auth/login", { data: { email, password: PASSWORD }, headers: { origin: E2E_URL } });
-    expect(response.status()).toBe(200);
-    state = await fresh.storageState();
-    sessions.set(email, state);
-    await fresh.close();
-  }
-  const context = await browser.newContext({ ...options, storageState: state });
-  await context.addCookies([{ name: "lollis_age", value: "1", url: E2E_URL }]);
-  return { context, page: await context.newPage() };
-}
+const signedIn = signedInContext;
 
 async function visitor(browser: Browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -277,6 +259,34 @@ test.describe("Inhaltsmodell: eigene Inhaltstypen und Einzeleinträge", () => {
     const direct = await page.request.post("/api/v1/schema", { data: { definition: { kind: "collection", slug: "x" } }, headers: { origin: E2E_URL } });
     expect(direct.status()).toBe(403);
     await context.close();
+  });
+
+  test("Beschriftungen in der Sprache der Seite (fr) und Reihenfolge der Einträge (neueste zuerst)", async ({ browser }) => {
+    const { context, page } = await signedIn(browser);
+    await page.goto("/admin/inhaltsmodell/team");
+    await page.getByRole("button", { name: /^Telefon/ }).first().click();
+    await page.getByLabel("Beschriftung (Français)").fill("Téléphone");
+    await page.getByLabel("Sortieren", { exact: true }).selectOption({ label: "Neueste zuerst" });
+    await page.getByRole("button", { name: "Änderungen prüfen" }).click();
+    const preview = page.getByRole("dialog", { name: "Änderungen an «Person»" });
+    await expect(preview).toContainText("Einstellungen geändert.");
+    await preview.getByRole("button", { name: "Änderungen übernehmen" }).click();
+    await expect(page.locator(".ed-saved")).toHaveText("Gespeichert.");
+    await context.close();
+
+    const { cms } = testCms();
+    await cms.ready({ fresh: true });
+    await cms.system.collection("team")?.create({ status: "published", data: { name: "Zora Neu", adresse: "zora" } });
+    await cms.close();
+
+    const guest = await visitor(browser);
+    await expect(async () => {
+      await guest.page.goto("/fr/team/ana");
+      await expect(guest.page.getByRole("term").filter({ hasText: "Téléphone" })).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await guest.page.goto("/team");
+    await expect(guest.page.getByRole("heading", { level: 2 }).first()).toHaveText("Zora Neu");
+    await guest.context.close();
   });
 
   test("Inhaltstyp löschen: Bestätigung nötig, danach sind Seiten und Einträge weg", async ({ browser, request }) => {

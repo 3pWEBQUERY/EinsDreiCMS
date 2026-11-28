@@ -11,6 +11,7 @@
   --space-8: 32px;
   --space-16: 64px;
   --measure: 68ch;
+  --logo-height: 40px;
   --font: "Inter Variable", system-ui, sans-serif;
   color-scheme: light dark;
 }
@@ -65,6 +66,28 @@ a {
   color: var(--text);
   font-weight: 700;
   text-decoration: none;
+}
+
+.logo__image {
+  display: block;
+  width: auto;
+  height: var(--logo-height);
+}
+
+.footer {
+  max-width: var(--measure);
+  margin: var(--space-16) auto 0;
+  padding: var(--space-8) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .title,

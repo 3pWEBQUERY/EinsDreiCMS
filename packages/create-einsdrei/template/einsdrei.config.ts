@@ -65,4 +65,11 @@ export default defineConfig({
   collections: [pages, redirects],
   modules: [blogModule({ url: (slug) => `/blog/${slug}` })],
   redirects: { collection: "redirects" },
+  // Verwaltung → Einstellungen: Akzentfarben werden gegen Hintergrund und Schrift geprüft (siehe site.css).
+  settings: {
+    colors: {
+      light: { surfaces: ["#ffffff"], onAccent: "#ffffff" },
+      dark: { surfaces: ["#111111"], onAccent: "#111111" },
+    },
+  },
 });

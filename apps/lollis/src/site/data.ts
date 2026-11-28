@@ -452,8 +452,15 @@ async function relationLabels(definition: CustomTypeDefinition, docs: readonly R
   return result;
 }
 
-/** Sortierung: nach Titel, sonst neueste zuerst. */
+/** Sortierung aus dem Inhaltsmodell (Feld und Richtung), sonst nach Titel; bei Gleichstand neueste zuerst. */
 function customSort(definition: CustomTypeDefinition): string[] {
+  const sort = definition.sort;
+  if (sort) {
+    const name = sort.field === "createdAt" ? "createdAt" : topFieldName(definition, sort.field);
+    if (name) {
+      return [sort.direction === "desc" ? `-${name}` : name, ...(name === "createdAt" ? [] : ["-createdAt"])];
+    }
+  }
   const title = topFieldName(definition, definition.titleField) ?? definition.fields.find((field) => field.type === "text")?.name;
   return title ? [title, "-createdAt"] : ["-createdAt"];
 }

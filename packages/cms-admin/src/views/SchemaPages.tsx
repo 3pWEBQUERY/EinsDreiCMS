@@ -228,6 +228,7 @@ export async function SchemaEditPage({ ctx, user, slug, query }: { ctx: AdminCon
         isNew={slug === null}
         updatedAt={updatedAt}
         localized={(ctx.cms.config.localization?.locales.length ?? 0) > 1}
+        siteLocales={(ctx.cms.config.localization?.locales ?? []).filter((locale) => locale.code !== "de" && locale.code !== "en").map((locale) => ({ code: locale.code, label: locale.label }))}
         collections={collections}
         entryCount={entryCount}
         contentHref={contentHref}

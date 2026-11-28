@@ -37,6 +37,8 @@ export interface SchemaEditorProps {
   localized: boolean;
   /** Mögliche Ziele für Verknüpfungen. */
   collections: { slug: string; label: string }[];
+  /** Weitere Sprachen der Website (ohne Deutsch und Englisch) für Beschriftungen, die Besucher sehen. */
+  siteLocales: { code: string; label: string }[];
   /** Anzahl Einträge (für den Löschdialog). */
   entryCount: number | null;
   /** Link zu den Einträgen (nach dem Speichern). */
@@ -173,6 +175,7 @@ interface EditorContext {
   i18n: AdminI18n;
   issues: readonly FieldIssue[];
   localized: boolean;
+  siteLocales: { code: string; label: string }[];
   collections: { slug: string; label: string }[];
   /** Felder, die schon gespeichert sind (Typ und manche Einstellungen bleiben fest). */
   savedIds: ReadonlySet<string>;
@@ -313,6 +316,20 @@ function Select({ id, label, value, options, onChange, optional, hint, error, di
   );
 }
 
+/** Beschriftung mit Wert für eine Sprache (leer entfernt die Sprache; Deutsch bleibt immer). */
+function withLabel(label: CustomLabel, code: string, value: string): CustomLabel {
+  const next: CustomLabel = { ...label };
+  if (code === "de") {
+    next.de = value;
+  } else if (value) {
+    next[code] = value;
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- Sprache ohne Text entfernen
+    delete next[code];
+  }
+  return next;
+}
+
 const numberValue = (value: number | undefined) => (value === undefined ? "" : String(value));
 const parseNumber = (value: string): number | undefined => {
   if (value.trim() === "") {
@@ -338,6 +355,11 @@ function OptionsEditor({ field, ctx }: { field: CustomField; ctx: EditorContext 
             <tr>
               <th scope="col">{t("schema.option.labelDe")}</th>
               <th scope="col">{t("schema.option.labelEn")}</th>
+              {ctx.siteLocales.map((locale) => (
+                <th scope="col" key={locale.code}>
+                  {t("schema.labelIn", { language: locale.label })}
+                </th>
+              ))}
               <th scope="col">{t("schema.option.value")}</th>
               <th scope="col">
                 <span className="ed-sr-only">{t("schema.actions")}</span>
@@ -373,6 +395,20 @@ function OptionsEditor({ field, ctx }: { field: CustomField; ctx: EditorContext 
                       }}
                     />
                   </td>
+                  {ctx.siteLocales.map((locale) => (
+                    <td key={locale.code}>
+                      <input
+                        className="ed-input"
+                        lang={locale.code}
+                        aria-label={t("schema.option.labelInOf", { language: locale.label, n: index + 1 })}
+                        value={option.label[locale.code] ?? ""}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          set(options.map((entry, i) => (i === index ? { ...entry, label: withLabel(entry.label, locale.code, value) } : entry)));
+                        }}
+                      />
+                    </td>
+                  ))}
                   <td>
                     <input
                       className="ed-input"
@@ -441,7 +477,7 @@ function FieldSettings({ field, ctx, insideList }: { field: CustomField; ctx: Ed
           value={field.label.de}
           error={issue("label")}
           onChange={(de) => {
-            update({ label: field.label.en ? { de, en: field.label.en } : { de } });
+            update({ label: withLabel(field.label, "de", de) });
           }}
         />
         <Input
@@ -451,9 +487,22 @@ function FieldSettings({ field, ctx, insideList }: { field: CustomField; ctx: Ed
           lang="en"
           value={field.label.en ?? ""}
           onChange={(en) => {
-            update({ label: en ? { de: field.label.de, en } : { de: field.label.de } });
+            update({ label: withLabel(field.label, "en", en) });
           }}
         />
+        {ctx.siteLocales.map((locale) => (
+          <Input
+            key={locale.code}
+            id={id(`label-${locale.code}`)}
+            label={t("schema.labelIn", { language: locale.label })}
+            optional
+            lang={locale.code}
+            value={field.label[locale.code] ?? ""}
+            onChange={(value) => {
+              update({ label: withLabel(field.label, locale.code, value) });
+            }}
+          />
+        ))}
       </div>
       <Input id={id("name")} label={t("schema.field.name")} value={field.name} hint={t("schema.field.nameHint")} error={issue("name")} narrow onChange={(name) => { update({ name }); }} />
       <div className="ed-check-row">
@@ -719,7 +768,7 @@ type Pending = "plan" | "save" | "delete" | null;
 
 /** Inhaltstyp oder Einzeleintrag anlegen und ändern: Bezeichnung, Felder, Liste, Website. */
 export function SchemaEditor(props: SchemaEditorProps) {
-  const { apiPath, basePath, initial, localized, collections, entryCount, contentHref } = props;
+  const { apiPath, basePath, initial, localized, collections, siteLocales, entryCount, contentHref } = props;
   const i18n = useAdminI18n();
   const { t, label } = i18n;
   const [definition, setDefinition] = useState(initial);
@@ -742,6 +791,15 @@ export function SchemaEditor(props: SchemaEditorProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
+  // Fokus erst nach dem Zeichnen setzen (Zusammenfassung bzw. Meldung ist dann sicher da).
+  const pendingFocus = useRef<"summary" | "alert" | null>(null);
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target) {
+      pendingFocus.current = null;
+      (target === "summary" ? summaryRef.current : alertRef.current)?.focus();
+    }
+  });
   const isCollection = definition.kind === "collection";
   const dirty = JSON.stringify(definition) !== saved;
   const endpoint = isNew ? `${apiPath}/schema` : `${apiPath}/schema/${encodeURIComponent(definition.slug)}`;
@@ -771,6 +829,7 @@ export function SchemaEditor(props: SchemaEditorProps) {
     i18n,
     issues,
     localized,
+    siteLocales,
     collections,
     savedIds,
     open,
@@ -813,7 +872,17 @@ export function SchemaEditor(props: SchemaEditorProps) {
       }
     },
     remove: (id) => {
-      setFields(mapFields(definition.fields, (field) => (field.id === id ? null : field)));
+      const next: CustomTypeDefinition = { ...definition, fields: mapFields(definition.fields, (field) => (field.id === id ? null : field)) };
+      if (next.sort?.field === id) {
+        delete next.sort;
+      }
+      if (next.titleField === id) {
+        delete next.titleField;
+      }
+      if (next.columns) {
+        next.columns = next.columns.filter((column) => column !== id);
+      }
+      change(next);
       requestAnimationFrame(() => document.getElementById("ct-add-field")?.focus());
     },
     move: (id, direction) => {
@@ -888,7 +957,7 @@ export function SchemaEditor(props: SchemaEditorProps) {
         ? null
         : { kind: "error", text: generalIssues.map((issue) => issue.message).join(" ") || (result.code === "edit_conflict" ? result.message : result.message) },
     );
-    requestAnimationFrame(() => (fieldIssues.length > 0 ? summaryRef.current : alertRef.current)?.focus());
+    pendingFocus.current = fieldIssues.length > 0 ? "summary" : "alert";
   };
 
   async function review() {
@@ -961,6 +1030,39 @@ export function SchemaEditor(props: SchemaEditorProps) {
   }
 
   const topText = definition.fields.filter((field) => field.type === "text");
+  const manualField = definition.fields.find((field) => field.type === "number" && field.name === "reihenfolge");
+  const sort = definition.sort;
+  const sortChoice = !sort
+    ? "title"
+    : sort.field === "createdAt"
+      ? sort.direction === "desc"
+        ? "newest"
+        : "oldest"
+      : sort.field === manualField?.id && sort.direction === "asc"
+        ? "manual"
+        : sort.field === definition.titleField && sort.direction === "asc"
+          ? "title"
+          : "field";
+  const chooseSort = (choice: string) => {
+    const next = { ...definition };
+    if (choice === "title") {
+      delete next.sort;
+    } else if (choice === "newest" || choice === "oldest") {
+      next.sort = { field: "createdAt", direction: choice === "newest" ? "desc" : "asc" };
+    } else if (choice === "manual") {
+      // Eigene Reihenfolge: Zahlenfeld «Reihenfolge», kleinere Zahlen zuerst.
+      let target = manualField;
+      if (!target) {
+        target = { id: newId(), name: "reihenfolge", label: { de: "Reihenfolge", en: "Order" }, type: "number", integer: true };
+        next.fields = [...next.fields, target];
+      }
+      next.sort = { field: target.id, direction: "asc" };
+    } else {
+      const first = definition.fields.find((field) => ["text", "number", "date"].includes(field.type));
+      next.sort = { field: first?.id ?? "createdAt", direction: "asc" };
+    }
+    change(next);
+  };
   const fieldOptions = (filter: (field: CustomField) => boolean, empty: string) => [
     { value: "", label: empty },
     ...definition.fields.filter(filter).map((field) => ({ value: field.id, label: label(field.label) || field.name || t("schema.unnamedField") })),
@@ -971,9 +1073,8 @@ export function SchemaEditor(props: SchemaEditorProps) {
   const noun = isCollection ? t("schema.collection") : t("schema.global");
   const busy = pending !== null;
 
-  const updateLabels = (key: "singular" | "plural", lang: "de" | "en", value: string) => {
-    const current = definition.labels[key];
-    const nextLabel: CustomLabel = lang === "de" ? (current.en ? { de: value, en: current.en } : { de: value }) : value ? { de: current.de, en: value } : { de: current.de };
+  const updateLabels = (key: "singular" | "plural", lang: string, value: string) => {
+    const nextLabel = withLabel(definition.labels[key], lang, value);
     const labels = { ...definition.labels, [key]: nextLabel };
     if (!isCollection && key === "singular") {
       labels.plural = nextLabel;
@@ -1053,10 +1154,40 @@ export function SchemaEditor(props: SchemaEditorProps) {
           <Input id="ct-labels-singular-de" label={isCollection ? t("schema.singularDe") : t("schema.globalLabelDe")} value={definition.labels.singular.de} hint={isCollection ? t("schema.singularHint") : undefined} error={issueOf(issues, "labels.singular.de")} onChange={(value) => { updateLabels("singular", "de", value); }} />
           <Input id="ct-labels-singular-en" label={isCollection ? t("schema.singularEn") : t("schema.globalLabelEn")} optional lang="en" value={definition.labels.singular.en ?? ""} onChange={(value) => { updateLabels("singular", "en", value); }} />
         </div>
+        {siteLocales.length > 0 ? (
+          <div className="ed-grid-2">
+            {siteLocales.map((locale) => (
+              <Input
+                key={`singular-${locale.code}`}
+                id={`ct-labels-singular-${locale.code}`}
+                label={isCollection ? t("schema.singularIn", { language: locale.label }) : t("schema.labelIn", { language: locale.label })}
+                optional
+                lang={locale.code}
+                value={definition.labels.singular[locale.code] ?? ""}
+                onChange={(value) => {
+                  updateLabels("singular", locale.code, value);
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
         {isCollection ? (
           <div className="ed-grid-2">
             <Input id="ct-labels-plural-de" label={t("schema.pluralDe")} value={definition.labels.plural.de} hint={t("schema.pluralHint")} error={issueOf(issues, "labels.plural.de")} onChange={(value) => { updateLabels("plural", "de", value); }} />
             <Input id="ct-labels-plural-en" label={t("schema.pluralEn")} optional lang="en" value={definition.labels.plural.en ?? ""} onChange={(value) => { updateLabels("plural", "en", value); }} />
+            {siteLocales.map((locale) => (
+              <Input
+                key={`plural-${locale.code}`}
+                id={`ct-labels-plural-${locale.code}`}
+                label={t("schema.pluralIn", { language: locale.label })}
+                optional
+                lang={locale.code}
+                value={definition.labels.plural[locale.code] ?? ""}
+                onChange={(value) => {
+                  updateLabels("plural", locale.code, value);
+                }}
+              />
+            ))}
           </div>
         ) : null}
         <Input
@@ -1129,6 +1260,53 @@ export function SchemaEditor(props: SchemaEditorProps) {
               ))}
             {issueOf(issues, "columns") ? <p className="ed-error">{issueOf(issues, "columns")}</p> : null}
           </fieldset>
+        </Section>
+      ) : null}
+
+      {isCollection ? (
+        <Section title={t("schema.sortSection")} id="ct-section-sort" text={t("schema.sortText")}>
+          <Select
+            id="ct-sort"
+            label={t("schema.sortBy")}
+            value={sortChoice}
+            options={[
+              { value: "title", label: t("schema.sortTitle") },
+              { value: "newest", label: t("schema.sortNewest") },
+              { value: "oldest", label: t("schema.sortOldest") },
+              { value: "manual", label: t("schema.sortManual") },
+              { value: "field", label: t("schema.sortField") },
+            ]}
+            hint={sortChoice === "manual" ? t("schema.sortManualHint") : undefined}
+            error={issueOf(issues, "sort")}
+            onChange={(choice) => {
+              chooseSort(choice);
+            }}
+          />
+          {sortChoice === "field" && definition.sort ? (
+            <div className="ed-grid-2">
+              <Select
+                id="ct-sort-field"
+                label={t("schema.sortFieldLabel")}
+                value={definition.sort.field}
+                options={fieldOptions((field) => ["text", "number", "date", "checkbox", "select"].includes(field.type) && !field.hasMany, t("schema.choose"))}
+                onChange={(value) => {
+                  change({ ...definition, sort: { field: value, direction: definition.sort?.direction ?? "asc" } });
+                }}
+              />
+              <Select
+                id="ct-sort-direction"
+                label={t("schema.sortDirection")}
+                value={definition.sort.direction}
+                options={[
+                  { value: "asc", label: t("schema.sortAsc") },
+                  { value: "desc", label: t("schema.sortDesc") },
+                ]}
+                onChange={(value) => {
+                  change({ ...definition, sort: { field: definition.sort?.field ?? "", direction: value === "desc" ? "desc" : "asc" } });
+                }}
+              />
+            </div>
+          ) : null}
         </Section>
       ) : null}
 

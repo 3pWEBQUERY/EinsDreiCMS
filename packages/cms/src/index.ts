@@ -109,6 +109,7 @@ export {
   type CustomLabel,
   type CustomSelectOption,
   type CustomSite,
+  type CustomSort,
   type CustomTypeDefinition,
   type DefinitionIssue,
   type SchemaChange,

@@ -198,6 +198,7 @@ const EN: readonly (readonly [string, string])[] = [
   ["Wert «{value}» ist doppelt", "Value «{value}» is used twice"],
   ["Wert «{value}»: Kleinbuchstaben, Ziffern, Bindestrich oder Unterstrich", "Value «{value}»: lowercase letters, digits, hyphen or underscore"],
   ["Mindestens ein Feld anlegen", "Add at least one field"],
+  ["Sortieren nach einem einfachen Feld auf oberster Ebene (Text, Zahl, Datum, Auswahl, Ja/Nein)", "Sort by a simple field at the top level (text, number, date, choice, yes/no)"],
   ["Mindestens ein Unterfeld anlegen", "Add at least one subfield"],
   ["Mindestens eine Option anlegen", "Add at least one option"],
   ["Höchstens {n} Felder", "At most {n} fields"],

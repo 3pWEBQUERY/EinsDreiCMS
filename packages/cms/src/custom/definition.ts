@@ -12,10 +12,20 @@ import type { StorageNode, TablePlan } from "../model/build.js";
 export const CUSTOM_FIELD_TYPES = ["text", "richText", "number", "date", "select", "checkbox", "relationship", "image", "group", "list"] as const;
 export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 
-/** Beschriftung in den Sprachen der Verwaltung; Deutsch ist Pflicht. */
+/**
+ * Beschriftung: Deutsch ist Pflicht, Englisch für die Verwaltung; weitere Sprachen der Website
+ * (z. B. `fr`, `it`) zeigen Besucher in ihrer Sprache.
+ */
 export interface CustomLabel {
   de: string;
   en?: string;
+  [locale: string]: string | undefined;
+}
+
+/** Sortierung der Einträge auf der Website: Feld-ID (oder `createdAt`) und Richtung. */
+export interface CustomSort {
+  field: string;
+  direction: "asc" | "desc";
 }
 
 export interface CustomSelectOption {
@@ -82,6 +92,8 @@ export interface CustomTypeDefinition {
   /** Feld-IDs weiterer Spalten der Liste in der Verwaltung. */
   columns?: string[];
   site?: CustomSite;
+  /** Reihenfolge der Einträge auf der Website (Übersicht und Block «Einträge»). Standard: nach Titel. */
+  sort?: CustomSort;
 }
 
 export interface DefinitionIssue {
@@ -119,6 +131,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isInt = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
 const isNum = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
+const LABEL_LOCALE = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
+
 function readLabel(value: unknown): CustomLabel | undefined {
   if (typeof value === "string") {
     return { de: value.trim() };
@@ -126,8 +140,13 @@ function readLabel(value: unknown): CustomLabel | undefined {
   if (!isRecord(value) || typeof value.de !== "string") {
     return undefined;
   }
-  const en = typeof value.en === "string" ? value.en.trim() : "";
-  return en ? { de: value.de.trim(), en } : { de: value.de.trim() };
+  const label: CustomLabel = { de: value.de.trim() };
+  for (const [key, entry] of Object.entries(value)) {
+    if (key !== "de" && LABEL_LOCALE.test(key) && typeof entry === "string" && entry.trim()) {
+      label[key] = entry.trim();
+    }
+  }
+  return label;
 }
 
 /** Alle Felder (auch in Gruppen und Listen), mit ihrer Tiefe. */
@@ -174,6 +193,9 @@ export function parseDefinition(input: unknown, ctx: DefinitionContext): { defin
     }
     if (Array.isArray(input.columns)) {
       definition.columns = input.columns.filter((column): column is string => typeof column === "string");
+    }
+    if (isRecord(input.sort) && typeof input.sort.field === "string") {
+      definition.sort = { field: input.sort.field, direction: input.sort.direction === "desc" ? "desc" : "asc" };
     }
     if (isRecord(input.site)) {
       const site: CustomSite = {
@@ -379,6 +401,12 @@ function checkDefinition(definition: CustomTypeDefinition, ctx: DefinitionContex
         issues.push({ path: "columns", message: "Spalten: nur einfache Felder auf oberster Ebene" });
         break;
       }
+    }
+  }
+  if (definition.sort && definition.sort.field !== "createdAt") {
+    const field = top.get(definition.sort.field);
+    if (!field || !["text", "number", "date", "checkbox", "select"].includes(field.type) || field.hasMany) {
+      issues.push({ path: "sort", message: "Sortieren nach einem einfachen Feld auf oberster Ebene (Text, Zahl, Datum, Auswahl, Ja/Nein)" });
     }
   }
   if (definition.site) {
@@ -663,7 +691,7 @@ export function describeChanges(previous: CustomTypeDefinition | undefined, next
   if (stable(previous.labels) !== stable(next.labels)) {
     changes.push({ kind: "labels" });
   }
-  if (previous.drafts !== next.drafts || previous.titleField !== next.titleField || stable(previous.columns ?? []) !== stable(next.columns ?? [])) {
+  if (previous.drafts !== next.drafts || previous.titleField !== next.titleField || stable(previous.columns ?? []) !== stable(next.columns ?? []) || stable(previous.sort ?? null) !== stable(next.sort ?? null)) {
     changes.push({ kind: "settings" });
   }
   if (stable(previous.site ?? null) !== stable(next.site ?? null)) {
