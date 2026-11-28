@@ -1,6 +1,6 @@
 {
   "name": "@3pwebquery/create-einsdrei",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Legt ein neues Projekt mit EinsDrei-CMS an",
   "license": "UNLICENSED",
   "repository": {
