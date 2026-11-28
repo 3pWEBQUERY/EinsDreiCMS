@@ -2,6 +2,7 @@ import { socialNetworkLabel } from "@einsdrei/cms";
 import type { Marker } from "@einsdrei/cms-editor";
 import { localePath, type Locale } from "../../einsdrei.config";
 import { siteName, telHref, type Settings, type Site } from "./data";
+import { Logo } from "./Header";
 import { localizeHref, type Translate } from "./i18n";
 
 export function OpeningHours({ hours, suffix }: { hours: Site["company"]["openingHours"]; suffix: string }) {
@@ -42,7 +43,7 @@ export function Footer({ site, settings, mark, locale, t }: { site: Site; settin
       <div className="l-footer__inner" {...mark.entry({ global: "company" }, { label: "Firmendaten" })}>
         <div className="l-footer__brand">
           <a className="l-logo" href={localePath(locale, "/")}>
-            {siteName(settings, site)}
+            <Logo settings={settings} name={siteName(settings, site)} alt={siteName(settings, site)} />
           </a>
           <Address company={company} />
         </div>

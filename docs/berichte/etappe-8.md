@@ -47,7 +47,7 @@ Die Entscheide stehen in `docs/entscheide.md` (Abschnitt Etappe 8).
 ### lollis.ch
 
 - **Sofort auf der Website wirksam** (Zwischenspeicher mit Änderungsstand, wie alle Inhalte):
-  - Name und Logo im Kopf, Logo je nach hellem oder dunklem Design; Link «<Name> – Startseite».
+  - Name und Logo in Kopf- und Fusszeile, Logo je nach hellem oder dunklem Design. Der Link im Kopf heisst «<Name> – Startseite»; in der Fusszeile trägt das Logo den Namen als Alternativtext. Ohne Logo steht der Name als Text.
   - Titel jeder Seite mit dem Zusatz, Standard-Beschreibung, Favicon, Vorschaubild und `og:site_name`.
   - Sperre für Suchmaschinen: `noindex` auf allen Seiten und `Disallow: /` in `robots.txt`.
   - Social-Links in der Fusszeile.
@@ -88,8 +88,8 @@ pnpm --filter lollis e2e        # 63 Browser-Tests (neu: e2e/einstellungen.spec.
 
 | Anforderung | Beleg |
 | --- | --- |
-| Seite «Einstellungen» in der Verwaltung, Logo-Upload | `e2e/einstellungen.spec.ts` «Administrator ändert Name, Titel, Beschreibung, Social-Links und Farbe; zu schwacher Kontrast wird am Feld gemeldet» (axe); «Logo für helles und dunkles Design, Favicon und Sperre für Suchmaschinen» |
-| Wirkt direkt auf die Website | `e2e` «Die Website übernimmt die Einstellungen sofort: Titel, Beschreibung, Social-Links, Akzentfarbe (axe)»; «Logo für helles und dunkles Design, Favicon und Sperre für Suchmaschinen» (hell und dunkel, `robots.txt`) |
+| Seite «Einstellungen» in der Verwaltung, Logo-Upload | `e2e/einstellungen.spec.ts` «Administrator ändert Name, Titel, Beschreibung, Social-Links und Farbe; zu schwacher Kontrast wird am Feld gemeldet» (axe); «Logo für helles und dunkles Design in Kopf- und Fusszeile, Favicon und Sperre für Suchmaschinen» |
+| Wirkt direkt auf die Website | `e2e` «Die Website übernimmt die Einstellungen sofort: Titel, Beschreibung, Social-Links, Akzentfarbe (axe)»; «Logo für helles und dunkles Design in Kopf- und Fusszeile, Favicon und Sperre für Suchmaschinen» (hell und dunkel, `robots.txt`) |
 | Farben barrierefrei | `settings.test.ts` «prüft Farben auf Hex-Wert und WCAG-Kontrast (4.5:1) gegen Hintergründe und Schrift; Links nur mit https» |
 | Im Kern für alle Projekte | `settings.test.ts` «bringt jeder Konfiguration den Einzeleintrag «Einstellungen» mit; abschaltbar», «eigene Inhaltstypen können die Kennung der Einstellungen nicht verwenden»; Release-Probe und Vorlage |
 | Nur Administratoren | `settings.test.ts` «nur Administratoren ändern die Einstellungen; Besucher lesen sie; leer liefert der Helfer Standardwerte»; `e2e` «Redaktion sieht die Einstellungen nicht und kann sie auch über die Schnittstelle nicht ändern» |

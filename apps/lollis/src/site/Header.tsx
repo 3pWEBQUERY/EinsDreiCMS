@@ -43,7 +43,8 @@ function LanguageSwitch({ locale, path, t }: { locale: Locale; path: string; t: 
 }
 
 /** Logo aus den Einstellungen (helles und dunkles Design), sonst der Name als Text. */
-export function Logo({ settings, name }: { settings: Settings; name: string }) {
+/** Logo aus den Einstellungen (hell/dunkel) oder der Name als Text. `alt` nur, wenn der Link keinen eigenen Namen hat. */
+export function Logo({ settings, name, alt = "" }: { settings: Settings; name: string; alt?: string }) {
   const { logoLight, logoDark } = settings.brand;
   const light = logoLight ?? logoDark;
   const dark = logoDark ?? logoLight;
@@ -58,7 +59,7 @@ export function Logo({ settings, name }: { settings: Settings; name: string }) {
       sizes="320px"
       width={logo.width}
       height={logo.height}
-      alt=""
+      alt={alt}
     />
   );
   return light.id === dark.id ? image(light, "") : (

@@ -73,7 +73,7 @@ test.describe("Einstellungen der Website", () => {
     await guest.context.close();
   });
 
-  test("Logo für helles und dunkles Design, Favicon und Sperre für Suchmaschinen", async ({ browser, request }) => {
+  test("Logo für helles und dunkles Design in Kopf- und Fusszeile, Favicon und Sperre für Suchmaschinen", async ({ browser, request }) => {
     const { cms } = testCms();
     const upload = (alt: string) => cms.system.media.upload({ file: new Uint8Array(readFileSync(IMAGE)), filename: `${alt}.jpg`, alt });
     const [light, dark, icon] = [await upload("Logo hell"), await upload("Logo dunkel"), await upload("Symbol")];
@@ -87,6 +87,11 @@ test.describe("Einstellungen der Website", () => {
       const visible = logo.locator("img.l-logo__image:visible");
       await expect(visible).toHaveCount(1);
       await expect(visible).toHaveClass(new RegExp(`l-logo__image--${scheme}`));
+      const footerLogo = guest.page.getByRole("contentinfo").getByRole("link", { name: "Lollis Zürich", exact: true });
+      const footerVisible = footerLogo.locator("img.l-logo__image:visible");
+      await expect(footerVisible).toHaveCount(1);
+      await expect(footerVisible).toHaveClass(new RegExp(`l-logo__image--${scheme}`));
+      await expect(footerVisible).toHaveAttribute("alt", "Lollis Zürich");
       await expect(guest.page.locator('link[rel="icon"]')).toHaveAttribute("href", /\/api\/v1\/files\//);
       await expect(guest.page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
       expect(await axe(guest.page)).toEqual([]);
