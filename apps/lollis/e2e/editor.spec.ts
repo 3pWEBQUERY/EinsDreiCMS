@@ -260,6 +260,46 @@ test.describe("Live-Bearbeitung", () => {
     await context.close();
   });
 
+  test("Sofort sichtbar: Änderungen aus der Seitenleiste erscheinen auf der Seite, bevor sie gesichert sind; entfernte Blöcke verschwinden sofort", async ({ browser }) => {
+    const { context, page } = await staff(browser);
+    // Sichern hält an, bis der Test es freigibt: Was jetzt auf der Seite steht, kommt aus dem Editor, nicht vom Server.
+    const hold: { release?: () => void } = {};
+    const gate = new Promise<null>((resolve) => {
+      hold.release = () => {
+        resolve(null);
+      };
+    });
+    await page.route("**/api/v1/pages/**", async (route) => {
+      if (route.request().method() === "PATCH") {
+        await gate;
+      }
+      await route.fallback();
+    });
+    await page.locator('[data-ed-block="content.1"]').click({ position: { x: 4, y: 4 } });
+    await page.getByRole("toolbar", { name: /Block 2: Text/ }).getByRole("button", { name: "Text: Einstellungen" }).click();
+    const sidebar = page.getByRole("complementary", { name: "Block 2" });
+    const field = sidebar.getByRole("textbox", { name: /^Überschrift/ });
+    await field.fill("");
+    await page.keyboard.type("Über uns heute");
+    const onPage = page.locator('[data-ed-field="content.1.heading"]');
+    await expect(onPage).toHaveText("Über uns heute");
+    await expect(status(page)).not.toContainText("Entwurf gespeichert um");
+    await expect(field).toBeFocused();
+
+    // Entfernen: Der Block ist sofort weg, auch wenn das Sichern noch läuft.
+    await page.getByRole("toolbar", { name: /Block 2: Text/ }).getByRole("button", { name: "Text: Entfernen" }).click();
+    await page.getByRole("dialog", { name: "Block entfernen?" }).getByRole("button", { name: "Block entfernen" }).click();
+    await expect(page.getByText("Über uns heute")).toBeHidden();
+
+    hold.release?.();
+    await expect(status(page)).toContainText("Entwurf gespeichert um");
+    const { cms } = testCms();
+    const doc = await cms.system.collections.pages.findById(pageId, { draft: true });
+    await cms.close();
+    expect((doc?.content ?? []).map((block) => block.type)).toEqual(["hero", "happyHour", "testimonials"]);
+    await context.close();
+  });
+
   test("Tastatur: markierte Felder sind erreichbar, Enter bearbeitet, Escape beendet", async ({ browser }) => {
     const { context, page } = await staff(browser);
     await heading(page).focus();

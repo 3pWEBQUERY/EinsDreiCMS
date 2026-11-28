@@ -17,6 +17,7 @@ Auftrag Alexander: eine Seite «Einstellungen» mit Logo-Upload usw., die sofort
 | Beschriftungen fr/it | Bezeichnungen eigener Typen, Felder und Optionen nehmen weitere Sprachen der Website an; fehlt eine, gilt Deutsch. | Offener Punkt aus Etappe 7. |
 | Sortierung | Eigene Typen haben eine Reihenfolge auf der Website: Titel, neueste, älteste, manuell (legt ein Zahlenfeld «Reihenfolge» an) oder nach einem einfachen Feld mit Richtung. | Offener Punkt aus Etappe 7. |
 | Version | 1.2.0 (neue Funktionen, keine brechende Änderung). Projekte brauchen die Migration für die Einstellungen. | Pakete gemeinsam versioniert. |
+| Live-Bearbeitung sofort sichtbar | Texte und Bilder aus der Seitenleiste erscheinen beim Tippen bzw. Wählen sofort auf der Seite, noch vor dem Sichern. Alles andere (Auswahl, Zahlen, Blöcke verschieben, hinzufügen, entfernen) wird ohne Wartezeit als Entwurf gesichert, und die Seite wird gleich danach neu dargestellt; ein entfernter Block verschwindet sofort. Besucher sehen weiterhin erst den veröffentlichten Stand. | Wunsch Alexander: Änderungen im Editor direkt sehen, nicht erst nach dem Speichern. Entwürfe erzeugen keine Versionen (nur Veröffentlichen), häufiges Sichern ist daher unbedenklich. |
 
 ## 27.11.2026 – Etappe 7: Eigene Inhaltstypen und Einzeleinträge in der Verwaltung
 

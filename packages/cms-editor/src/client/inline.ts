@@ -1,3 +1,6 @@
+import { fieldAt, getAt } from "./paths.js";
+import type { DocState } from "./store.js";
+
 /**
  * Einfacher Text direkt an Ort und Stelle: Das markierte Element wird bearbeitbar
  * (`contenteditable`). React setzt bei reinen Textinhalten später ohnehin `textContent`,
@@ -90,4 +93,42 @@ export function swapImage(element: HTMLElement, image: { url: string; alt: strin
   }
   img.src = image.sources.find((candidate) => candidate.format === "webp" && candidate.width >= 960)?.url ?? image.url;
   img.alt = image.alt;
+}
+
+/**
+ * Zeigt einen geänderten Wert sofort auf der Seite, noch bevor er gesichert ist: Texte und Bilder
+ * aller markierten Felder unter `path` (z. B. ein Block aus der Seitenleiste). Was sich so nicht
+ * zeigen lässt (Auswahl, Zahlen mit Formatierung, neue Blöcke), stellt die Seite gleich nach dem Sichern dar.
+ */
+export function showLive(doc: DocState, path: string): void {
+  const elements = document.querySelectorAll<HTMLElement>(`[data-ed-doc="${CSS.escape(doc.key)}"][data-ed-field]`);
+  for (const element of elements) {
+    const fieldPath = element.dataset.edField ?? "";
+    if ((fieldPath !== path && !fieldPath.startsWith(`${path}.`)) || element.hasAttribute("data-ed-editing") || element.closest(".ed-live-ui")) {
+      continue;
+    }
+    const info = fieldAt(doc.schema, doc.data, fieldPath);
+    const value = getAt(doc.data, fieldPath);
+    if (info?.field.type === "text") {
+      setPlainText(element, typeof value === "string" ? value : "");
+    } else if (info?.field.type === "image" && isImage(value)) {
+      swapImage(element, value);
+    }
+  }
+}
+
+/**
+ * Nur reine Textelemente anfassen (leer oder ein Textknoten). Dort setzt React beim Neudarstellen ebenfalls
+ * `textContent`; ein leeres Element zeigt wieder den Platzhalter.
+ */
+function setPlainText(element: HTMLElement, text: string): void {
+  const nodes = [...element.childNodes];
+  const plain = nodes.length === 0 || (nodes.length === 1 && nodes[0]?.nodeType === Node.TEXT_NODE);
+  if (plain && element.textContent !== text) {
+    element.textContent = text;
+  }
+}
+
+function isImage(value: unknown): value is { url: string; alt: string; sources: { format: string; width: number; url: string }[] } {
+  return typeof value === "object" && value !== null && typeof (value as { url?: unknown }).url === "string" && Array.isArray((value as { sources?: unknown }).sources);
 }

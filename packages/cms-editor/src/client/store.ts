@@ -40,7 +40,10 @@ interface Internal {
   inFlight: boolean;
 }
 
+/** Text direkt auf der Seite: sichtbar ist er sofort, gesichert wird nach einer kurzen Pause. */
 const SAVE_DELAY = 700;
+/** Änderungen, die die Seite neu darstellen müssen (Seitenleiste, Blöcke): fast sofort sichern und zeigen. */
+const LIVE_DELAY = 150;
 const RETRY_STEPS = [2000, 4000, 8000, 15000];
 
 export class DocStore {
@@ -153,9 +156,10 @@ export class DocStore {
 
   /**
    * Ändert einen Wert. `refresh`: Nach dem Sichern die Seite neu darstellen
-   * (Blöcke umgestellt, Bilder, Felder aus der Seitenleiste).
+   * (Blöcke umgestellt, Bilder, Felder aus der Seitenleiste) – das geschieht ohne spürbare Pause;
+   * `immediate` sichert ohne Wartezeit (Blöcke verschieben, hinzufügen, entfernen).
    */
-  change(key: string, path: string, value: unknown, refresh: boolean): void {
+  change(key: string, path: string, value: unknown, refresh: boolean, options: { immediate?: boolean } = {}): void {
     const doc = this.docs.get(key);
     const internal = this.internal.get(key);
     if (!doc || !internal) {
@@ -173,7 +177,7 @@ export class DocStore {
       touched: true,
     });
     this.emit();
-    this.schedule(key, SAVE_DELAY);
+    this.schedule(key, options.immediate ? 0 : internal.refresh ? LIVE_DELAY : SAVE_DELAY);
   }
 
   private schedule(key: string, delay: number): void {
@@ -279,7 +283,7 @@ export class DocStore {
         savedAt: new Date(),
       });
       if (internal.dirty.size > 0) {
-        this.schedule(key, SAVE_DELAY);
+        this.schedule(key, internal.refresh ? LIVE_DELAY : SAVE_DELAY);
       } else if (internal.refresh) {
         internal.refresh = false;
         this.onRefresh();

@@ -17,7 +17,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { InlineRich } from "./InlineRich.js";
-import { startPlainEdit, swapImage } from "./inline.js";
+import { showLive, startPlainEdit, swapImage } from "./inline.js";
 import { fieldAt, getAt, labelText, splitBlockPath, withNewIds, type Data } from "./paths.js";
 import { DocStore, type DocState, type Issue } from "./store.js";
 import { EditorTextContext, editorTexts, useEditorTexts } from "./i18n.js";
@@ -59,6 +59,17 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
   // neues Objekt) – ein neuer Speicher würde ungesicherte Eingaben und den Speicherstand verwerfen.
   // (Der Router von Next.js bleibt über die Sitzung derselbe.)
   const [store] = useState(() => new DocStore(apiPath, schema, () => { router.refresh(); }, locale?.code, tx));
+  /** Wert aus der Seitenleiste ändern und sofort auf der Seite zeigen (gesichert wird im Hintergrund). */
+  const changeLive = useCallback(
+    (key: string, path: string, value: unknown) => {
+      store.change(key, path, value, true);
+      const doc = store.get(key);
+      if (doc) {
+        showLive(doc, path);
+      }
+    },
+    [store],
+  );
   const docs = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
   const [editing, setEditing] = useState(() => {
@@ -329,7 +340,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     if (item) {
       next.splice(target, 0, item);
     }
-    store.change(selection.key, found.area, next, true);
+    store.change(selection.key, found.area, next, true, { immediate: true });
     const path = `${found.area}.${String(target)}`;
     setSelected({ key: selection.key, path });
     if (panel?.kind === "block") {
@@ -346,7 +357,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     }
     const next = [...found.items];
     next.splice(found.index + 1, 0, withNewIds(item) as Data);
-    store.change(selection.key, found.area, next, true);
+    store.change(selection.key, found.area, next, true, { immediate: true });
     setSelected({ key: selection.key, path: `${found.area}.${String(found.index + 1)}` });
     setNotice({ kind: "success", text: tx.duplicated });
   };
@@ -357,11 +368,14 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     if (!found) {
       return;
     }
+    // Sofort ausblenden; die Seite wird gleich nach dem Sichern neu dargestellt.
+    document.querySelector<HTMLElement>(selectorFor(selection.key, "data-ed-block", selection.path))?.setAttribute("data-ed-hidden", "");
     store.change(
       selection.key,
       found.area,
       found.items.filter((_, position) => position !== found.index),
       true,
+      { immediate: true },
     );
     setSelected(null);
     setRemoval(null);
@@ -379,7 +393,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     }
     const next = [...found.items];
     next.splice(found.index + 1, 0, { id: crypto.randomUUID(), type: block.slug, version: block.version });
-    store.change(selection.key, found.area, next, true);
+    store.change(selection.key, found.area, next, true, { immediate: true });
     const path = `${found.area}.${String(found.index + 1)}`;
     setSelected({ key: selection.key, path });
     openPanel({ kind: "block", key: selection.key, path });
@@ -609,7 +623,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
                 onChange={(next) => {
                   for (const [name, value] of Object.entries(next)) {
                     if (JSON.stringify(value) !== JSON.stringify(panelDoc.data[name])) {
-                      store.change(panelDoc.key, name, value, true);
+                      changeLive(panelDoc.key, name, value);
                     }
                   }
                 }}
@@ -622,7 +636,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
                 readOnly={!permissions[panelDoc.schema.slug]?.update}
                 apiPath={apiPath}
                 canUpload={canUpload}
-                onChange={(value) => { store.change(panelDoc.key, panel.path, value, true); }}
+                onChange={(value) => { changeLive(panelDoc.key, panel.path, value); }}
                 onMove={(offset) => { moveBlock({ key: panelDoc.key, path: panel.path }, offset); }}
                 onDuplicate={() => { duplicateBlock({ key: panelDoc.key, path: panel.path }); }}
                 onRemove={() => { setRemoval({ key: panelDoc.key, path: panel.path }); }}
