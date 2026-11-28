@@ -49,4 +49,15 @@ function create() {
 }
 
 const holder = globalThis as typeof globalThis & { __einsdreiCms?: ReturnType<typeof create> };
-export const cms = (holder.__einsdreiCms ??= create());
+export const cms = (holder.__einsdreiCms ??= startJobs(create()));
+
+/**
+ * Regelmässige Aufgaben im laufenden Server: geplante Veröffentlichungen (jede Minute) und Aufbewahrung
+ * (stündlich, z. B. Anmeldeprotokoll nach 90 Tagen). Nicht während «next build».
+ */
+function startJobs(instance: ReturnType<typeof create>): ReturnType<typeof create> {
+  if (process.env.NEXT_PHASE !== "phase-production-build") {
+    instance.startJobs();
+  }
+  return instance;
+}

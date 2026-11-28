@@ -929,6 +929,213 @@
       ]
     },
     {
+      "name": "einsdrei_audit_log",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "entry_id",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "details",
+          "type": "jsonb",
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_audit_log_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_audit_log_actor_id_fkey",
+          "columns": [
+            "actor_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_audit_log_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "unique": false
+        },
+        {
+          "name": "einsdrei_audit_log_slug_entry_id_idx",
+          "columns": [
+            "slug",
+            "entry_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "einsdrei_audit_log_actor_id_idx",
+          "columns": [
+            "actor_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_audit_log_kind_check",
+          "expression": "\"kind\" IN ('collection', 'global', 'media', 'user')"
+        }
+      ]
+    },
+    {
+      "name": "einsdrei_scheduled",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "entry_id",
+          "type": "text",
+          "notNull": true,
+          "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true,
+          "default": "''"
+        },
+        {
+          "name": "publish_at",
+          "type": "timestamptz",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "error",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "failed_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "einsdrei_scheduled_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "einsdrei_scheduled_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "einsdrei_scheduled_slug_entry_id_locale_key",
+          "columns": [
+            "slug",
+            "entry_id",
+            "locale"
+          ],
+          "unique": true
+        },
+        {
+          "name": "einsdrei_scheduled_publish_at_idx",
+          "columns": [
+            "publish_at"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "einsdrei_scheduled_kind_check",
+          "expression": "\"kind\" IN ('collection', 'global')"
+        }
+      ]
+    },
+    {
       "name": "pages",
       "columns": [
         {
