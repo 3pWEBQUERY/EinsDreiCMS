@@ -15,10 +15,10 @@
     "migrate": "einsdrei migrate"
   },
   "dependencies": {
-    "@einsdrei/cms": "npm:@3pwebquery/einsdrei-cms@^1.1.0",
-    "@einsdrei/cms-admin": "npm:@3pwebquery/einsdrei-cms-admin@^1.1.0",
-    "@einsdrei/cms-editor": "npm:@3pwebquery/einsdrei-cms-editor@^1.1.0",
-    "@einsdrei/cms-module-blog": "npm:@3pwebquery/einsdrei-cms-module-blog@^1.1.0",
+    "@einsdrei/cms": "npm:@3pwebquery/einsdrei-cms@^1.2.0",
+    "@einsdrei/cms-admin": "npm:@3pwebquery/einsdrei-cms-admin@^1.2.0",
+    "@einsdrei/cms-editor": "npm:@3pwebquery/einsdrei-cms-editor@^1.2.0",
+    "@einsdrei/cms-module-blog": "npm:@3pwebquery/einsdrei-cms-module-blog@^1.2.0",
     "@fontsource-variable/inter": "5.2.8",
     "next": "16.4.6",
     "react": "19.3.1",
