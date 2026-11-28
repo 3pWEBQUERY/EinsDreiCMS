@@ -11,6 +11,8 @@ import type { LocalizedText } from "../i18n/ui.js";
 import type { ModuleCollections, ModuleConfig, ModuleGlobals } from "../modules/define.js";
 import { buildSchemaModel, type BuiltModel } from "../model/build.js";
 import type { CustomTypeDefinition } from "../custom/definition.js";
+import type { FieldIssue } from "../errors.js";
+import { siteSettingsGlobal, type SiteSettingsConfig } from "../settings/define.js";
 import { optionValue, RESERVED_BLOCK_FIELDS, type BlockConfig, type BlocksField, type Field, type Fields } from "./fields.js";
 
 export interface CollectionLabels {
@@ -55,6 +57,8 @@ export interface GlobalConfig<Slug extends string = string, F extends Fields = F
   readonly fields: F;
   readonly drafts?: boolean;
   readonly access?: GlobalAccess;
+  /** Zusätzliche Prüfung auf dem Server nach der Prüfung der Felder (z. B. Kontrast von Farben). */
+  readonly validate?: (data: Readonly<Record<string, unknown>>) => FieldIssue[];
 }
 
 export interface LocaleConfig {
@@ -96,6 +100,11 @@ export interface CmsConfigInput<
   readonly redirects?: RedirectsConfig;
   /** Eigene Inhaltstypen und Einzeleinträge, die Administratoren in der Verwaltung anlegen. */
   readonly customTypes?: CustomTypesConfig;
+  /**
+   * Einstellungen der Website (Marke, Suchmaschinen, Social-Links, Farben) als Einzeleintrag «site-settings»,
+   * in der Verwaltung unter «Einstellungen». Mit `false` ohne Einstellungen.
+   */
+  readonly settings?: SiteSettingsConfig | false;
 }
 
 export interface CustomTypesConfig {
@@ -144,6 +153,8 @@ export interface CmsConfig<
   /** Eingetragene Module (Endpunkte, Hooks). Ihre Inhaltstypen stehen schon in `collections` und `globals`. */
   readonly modules: readonly ModuleConfig[];
   readonly customTypes: { readonly url: (path: string, locale: string | undefined) => string };
+  /** Einstellungen der Website vorhanden (Einzeleintrag `site-settings`). */
+  readonly siteSettings: boolean;
   /**
    * Eigene Inhaltstypen und Einzeleinträge aus der Verwaltung, die im aktuellen Stand geladen sind
    * (sie stehen auch in `collections` und `globals`). Leer, bis `cms.ready()` sie geladen hat.
@@ -188,7 +199,8 @@ export function defineConfig<
   // Module markieren Texte als übersetzbar; ohne Mehrsprachigkeit im Projekt gelten sie einfach einsprachig.
   const adapt = <E extends CollectionConfig | GlobalConfig>(entity: E): E => (input.localization ? entity : { ...entity, fields: withoutLocalized(entity.fields) });
   const collections = [...input.collections, ...modules.flatMap((module) => (module.collections ?? []).map(adapt))] as unknown as WithModuleCollections<C, M>;
-  const globals = [...(input.globals ?? []), ...modules.flatMap((module) => (module.globals ?? []).map(adapt))] as unknown as WithModuleGlobals<G, M>;
+  const settingsGlobal = input.settings === false ? [] : [siteSettingsGlobal(input.settings ?? {}, input.localization !== undefined)];
+  const globals = [...(input.globals ?? []), ...modules.flatMap((module) => (module.globals ?? []).map(adapt)), ...settingsGlobal] as unknown as WithModuleGlobals<G, M>;
   validateConfig(collections, globals, input.localization);
   validateRedirects(collections, input.redirects);
   const roles = { ...BUILT_IN_ROLES, ...input.auth?.roles };
@@ -213,6 +225,7 @@ export function defineConfig<
     redirects: input.redirects,
     modules,
     customTypes: { url: input.customTypes?.url ?? ((path) => path) },
+    siteSettings: input.settings !== false,
     custom: [],
     codeSlugs: new Set([...collections, ...globals].map((entity) => entity.slug)),
     model,

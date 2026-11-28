@@ -431,6 +431,10 @@ const de = {
   "reason.disabled": "Konto gesperrt",
   "reason.rate_limited": "Zu viele Versuche, gesperrt",
 
+  // Einstellungen der Website
+  "settings.title": "Einstellungen",
+  "settings.intro": "Name, Logo, Favicon, Texte für Suchmaschinen, Social-Media-Links und Farben der Website. Änderungen gelten nach dem Speichern sofort auf der Website.",
+
   // Inhaltsmodell
   "schema.title": "Inhaltsmodell",
   "schema.overview": "Übersicht",
@@ -1018,6 +1022,10 @@ const en: Record<AdminMessageKey, string> = {
   "reason.invalid_two_factor": "Wrong code",
   "reason.disabled": "Account locked",
   "reason.rate_limited": "Too many attempts, blocked",
+
+  // Einstellungen der Website
+  "settings.title": "Settings",
+  "settings.intro": "Name, logo, favicon, texts for search engines, social media links and colours of the website. Changes apply to the website right after saving.",
 
   // Inhaltsmodell
   "schema.title": "Content model",

@@ -5511,6 +5511,434 @@
         }
       ],
       "checks": []
+    },
+    {
+      "name": "site_settings",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true,
+          "default": "'draft'"
+        },
+        {
+          "name": "singleton",
+          "type": "boolean",
+          "notNull": true,
+          "default": "true"
+        },
+        {
+          "name": "brand_site_name",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "brand_logo_light_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "brand_logo_dark_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "brand_favicon_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "seo_title_suffix",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "seo_share_image_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "seo_no_index",
+          "type": "boolean",
+          "notNull": true,
+          "default": "false"
+        },
+        {
+          "name": "colors_accent_light",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "colors_accent_dark",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        },
+        {
+          "name": "draft",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "draft_updated_at",
+          "type": "timestamptz",
+          "notNull": false
+        },
+        {
+          "name": "draft_author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "site_settings_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "site_settings_brand_logo_light_id_fkey",
+          "columns": [
+            "brand_logo_light_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "site_settings_brand_logo_dark_id_fkey",
+          "columns": [
+            "brand_logo_dark_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "site_settings_brand_favicon_id_fkey",
+          "columns": [
+            "brand_favicon_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "site_settings_seo_share_image_id_fkey",
+          "columns": [
+            "seo_share_image_id"
+          ],
+          "refTable": "einsdrei_media",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "site_settings_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        },
+        {
+          "name": "site_settings_draft_author_id_fkey",
+          "columns": [
+            "draft_author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "site_settings_singleton_key",
+          "columns": [
+            "singleton"
+          ],
+          "unique": true
+        },
+        {
+          "name": "site_settings_brand_logo_light_id_idx",
+          "columns": [
+            "brand_logo_light_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "site_settings_brand_logo_dark_id_idx",
+          "columns": [
+            "brand_logo_dark_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "site_settings_brand_favicon_id_idx",
+          "columns": [
+            "brand_favicon_id"
+          ],
+          "unique": false
+        },
+        {
+          "name": "site_settings_seo_share_image_id_idx",
+          "columns": [
+            "seo_share_image_id"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "site_settings_status_check",
+          "expression": "\"status\" IN ('draft', 'published')"
+        },
+        {
+          "name": "site_settings_singleton_check",
+          "expression": "\"singleton\""
+        }
+      ]
+    },
+    {
+      "name": "site_settings_locales",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "locale",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "seo_description",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "site_settings_locales_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "site_settings_locales_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "site_settings",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "site_settings_locales_parent_id_locale_key",
+          "columns": [
+            "parent_id",
+            "locale"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
+    },
+    {
+      "name": "site_settings_social",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "network",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "label",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "primaryKey": {
+        "name": "site_settings_social_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "site_settings_social_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "site_settings",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "site_settings_social_parent_id_position_idx",
+          "columns": [
+            "parent_id",
+            "position"
+          ],
+          "unique": false
+        }
+      ],
+      "checks": [
+        {
+          "name": "site_settings_social_network_check",
+          "expression": "\"network\" IN ('instagram', 'facebook', 'tiktok', 'x', 'youtube', 'linkedin', 'whatsapp', 'telegram', 'other')"
+        }
+      ]
+    },
+    {
+      "name": "site_settings_versions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "number",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "snapshot",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "notNull": true,
+          "default": "now()"
+        }
+      ],
+      "primaryKey": {
+        "name": "site_settings_versions_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreignKeys": [
+        {
+          "name": "site_settings_versions_parent_id_fkey",
+          "columns": [
+            "parent_id"
+          ],
+          "refTable": "site_settings",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "cascade"
+        },
+        {
+          "name": "site_settings_versions_author_id_fkey",
+          "columns": [
+            "author_id"
+          ],
+          "refTable": "einsdrei_users",
+          "refColumns": [
+            "id"
+          ],
+          "onDelete": "set null"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "site_settings_versions_parent_id_number_key",
+          "columns": [
+            "parent_id",
+            "number"
+          ],
+          "unique": true
+        }
+      ],
+      "checks": []
     }
   ]
 }

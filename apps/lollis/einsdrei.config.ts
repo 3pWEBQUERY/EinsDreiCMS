@@ -266,4 +266,13 @@ export default defineConfig({
   localization: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE },
   // Ändert sich die Adresse einer Seite oder eines Profils, entsteht hier automatisch eine Weiterleitung.
   redirects: { collection: "redirects" },
+  // Eigene Inhaltstypen (Verwaltung → Inhaltsmodell): Adressen mit Sprachpräfix wie die übrigen Seiten.
+  customTypes: { url: (path, locale) => localePath(locale, path) },
+  // Einstellungen: Akzentfarben werden gegen die Flächen und die Schrift auf der Farbe geprüft (tokens.css).
+  settings: {
+    colors: {
+      light: { surfaces: ["#faf6f2", "#ffffff"], onAccent: "#ffffff" },
+      dark: { surfaces: ["#121013", "#1c181d"], onAccent: "#121013" },
+    },
+  },
 });

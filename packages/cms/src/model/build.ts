@@ -82,6 +82,8 @@ export interface EntityPlan {
   access: Required<CollectionAccess>;
   fields: Fields;
   plan: TablePlan;
+  /** Zusätzliche Prüfung (nur Einzeleinträge mit `validate`). */
+  validate?: ((data: Readonly<Record<string, unknown>>) => { path: string; message: string }[]) | undefined;
 }
 
 export interface BuiltModel {
@@ -111,6 +113,7 @@ export function buildSchemaModel(
       access: { ...DEFAULT_ACCESS, ...entity.access },
       fields: entity.fields,
       plan,
+      validate: entity.kind === "global" ? entity.validate : undefined,
     });
   }
   const seen = new Set<string>([MIGRATIONS_TABLE]);

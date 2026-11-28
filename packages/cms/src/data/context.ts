@@ -61,7 +61,13 @@ export class EntityContext {
   }
 
   validate(mode: ValidationMode, data: Data): Data {
-    return validateData(this.schemas[mode], data);
+    const clean = validateData(this.schemas[mode], data);
+    // Zusätzliche Prüfung des Einzeleintrags (z. B. Kontrast der Farben in den Einstellungen).
+    const issues = this.entity.validate?.(clean) ?? [];
+    if (issues.length > 0) {
+      throw new ValidationError(issues);
+    }
+    return clean;
   }
 
   /** Datenbankfehler zu verständlichen Fehlern am Feld übersetzen. */

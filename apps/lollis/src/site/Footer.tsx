@@ -1,6 +1,8 @@
+import { socialNetworkLabel } from "@einsdrei/cms";
 import type { Marker } from "@einsdrei/cms-editor";
 import { localePath, type Locale } from "../../einsdrei.config";
-import { telHref, type Site } from "./data";
+import { siteName, telHref, type Settings, type Site } from "./data";
+import { Logo } from "./Header";
 import { localizeHref, type Translate } from "./i18n";
 
 export function OpeningHours({ hours, suffix }: { hours: Site["company"]["openingHours"]; suffix: string }) {
@@ -34,14 +36,14 @@ export function Address({ company }: { company: Site["company"] }) {
   );
 }
 
-export function Footer({ site, mark, locale, t }: { site: Site; mark: Marker; locale: Locale; t: Translate }) {
+export function Footer({ site, settings, mark, locale, t }: { site: Site; settings: Settings; mark: Marker; locale: Locale; t: Translate }) {
   const { company, navigation } = site;
   return (
     <footer className="l-footer">
       <div className="l-footer__inner" {...mark.entry({ global: "company" }, { label: "Firmendaten" })}>
         <div className="l-footer__brand">
-          <a className="l-logo" href={localePath(locale, "/")}>
-            {company.name ?? "Lollis"}
+          <a className="l-logo" href={localePath(locale, "/")} aria-label={`${siteName(settings, site)} – ${t("home")}`}>
+            <Logo settings={settings} name={siteName(settings, site)} />
           </a>
           <Address company={company} />
         </div>
@@ -69,6 +71,22 @@ export function Footer({ site, mark, locale, t }: { site: Site; mark: Marker; lo
             ) : null}
           </ul>
         </section>
+        {settings.social.length > 0 ? (
+          <section aria-labelledby="l-footer-social">
+            <h2 className="l-label" id="l-footer-social">
+              {t("socialMedia")}
+            </h2>
+            <ul className="l-footer__list">
+              {settings.social.map((entry) => (
+                <li key={entry.id}>
+                  <a href={entry.url} rel="me noopener">
+                    {entry.label ?? socialNetworkLabel(entry.network)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
         <nav aria-label={t("moreNav")}>
           <ul className="l-footer__list">
             {navigation.footer.map((item) => (

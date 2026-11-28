@@ -214,6 +214,11 @@ const EN: readonly (readonly [string, string])[] = [
   ["Löschen entfernt alle Einträge dieses Typs. Bitte ausdrücklich bestätigen.", "Deleting removes all entries of this type. Please confirm explicitly."],
   ["Eindeutig: Gibt es schon Einträge mit gleichem Wert, schlägt das Speichern fehl.", "Unique: if entries with the same value exist, saving fails."],
   ["Entfernte Optionen: Verwenden Einträge sie noch, schlägt das Speichern fehl.", "Removed options: if entries still use them, saving fails."],
+  // Einstellungen der Website
+  ["Adresse mit https:// beginnen, z. B. https://instagram.com/lollis", "Start the address with https://, e.g. https://instagram.com/lollis"],
+  ["Farbe als Hex-Wert mit sechs Stellen, z. B. #9e1b45", "Colour as a six-digit hex value, e.g. #9e1b45"],
+  ["Zu wenig Kontrast zum Hintergrund: {ratio}:1, nötig sind 4.5:1", "Not enough contrast to the background: {ratio}:1, 4.5:1 is required"],
+  ["Zu wenig Kontrast zur Schrift auf der Farbe: {ratio}:1, nötig sind 4.5:1", "Not enough contrast to the text on the colour: {ratio}:1, 4.5:1 is required"],
   // Interne Fehler (sollten nicht vorkommen)
   ["Sprachtabelle fehlt", "Language table missing"],
   ["Spalte fehlt in der Sprachtabelle", "Column missing in the language table"],

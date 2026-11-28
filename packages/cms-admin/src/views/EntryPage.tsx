@@ -169,13 +169,13 @@ export async function CollectionEntryPage({
   );
 }
 
-export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: AdminContext; user: AuthUser; global: GlobalConfig; query: Query }) {
+export async function GlobalEntryPage({ ctx, user, global, query, href: pageHref, intro }: { ctx: AdminContext; user: AuthUser; global: GlobalConfig; query: Query; href?: string; intro?: string }) {
   const api = (ctx.cms.as(user).globals as Record<string, GlobalApi<Fields> | undefined>)[global.slug];
   const permissions = ctx.cms.permissions(user)[global.slug];
   if (!api || permissions?.read !== true) {
     notFound();
   }
-  const href = `${ctx.basePath}/einzeleintraege/${global.slug}`;
+  const href = pageHref ?? `${ctx.basePath}/einzeleintraege/${global.slug}`;
   const { locale, switcher } = localeSwitch(ctx, query, href);
   const doc = await api.get({ fallback: false, draft: true, ...(locale ? { locale } : {}) });
   const record = doc as Record<string, unknown>;
@@ -194,6 +194,7 @@ export async function GlobalEntryPage({ ctx, user, global, query }: { ctx: Admin
       <div className="ed-page-head">
         <h1 className="ed-page-title">{label}</h1>
       </div>
+      {intro ? <p className="ed-hint">{intro}</p> : null}
       <EntryEditor
         kind="global"
         slug={global.slug}

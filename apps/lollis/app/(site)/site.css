@@ -1692,3 +1692,31 @@ h1.l-section__title {
   border-radius: var(--radius);
   background: var(--surface);
 }
+
+/* ───────── Logo aus den Einstellungen (Verwaltung → Einstellungen) ───────── */
+
+.l-logo__image {
+  display: block;
+  width: auto;
+  height: calc(var(--logo-size) * 1.4);
+}
+
+/* Passendes Logo pro Design; ohne JavaScript gilt die Geräteeinstellung (Standard dunkel). */
+:root[data-theme="dark"] .l-logo__image--light,
+:root[data-theme="light"] .l-logo__image--dark {
+  display: none;
+}
+
+:root:not([data-theme]) .l-logo__image--light {
+  display: none;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .l-logo__image--light {
+    display: block;
+  }
+
+  :root:not([data-theme]) .l-logo__image--dark {
+    display: none;
+  }
+}

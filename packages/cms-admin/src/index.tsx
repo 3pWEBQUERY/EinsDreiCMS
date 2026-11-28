@@ -5,7 +5,7 @@
  *   app/(admin)/layout.tsx                  →  <AdminDocument>{children}</AdminDocument>
  *   app/(admin)/admin/[[...path]]/page.tsx  →  export default admin.Page
  */
-import { ADMIN_ROLE, PASSWORD_MIN_LENGTH, hasRole, localizedText, type AuthUser, type CollectionApi, type Fields } from "@einsdrei/cms";
+import { ADMIN_ROLE, PASSWORD_MIN_LENGTH, SITE_SETTINGS, hasRole, localizedText, type AuthUser, type CollectionApi, type Fields } from "@einsdrei/cms";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -81,7 +81,8 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       });
     }
     const globals = cms.config.globals
-      .filter((global) => permissions[global.slug]?.read === true)
+      // Die Einstellungen der Website haben einen eigenen Bereich.
+      .filter((global) => global.slug !== SITE_SETTINGS && permissions[global.slug]?.read === true)
       .map((global) => ({
         href: `${ctx.basePath}/einzeleintraege/${global.slug}`,
         label: localizedText(global.label, locale) ?? global.slug,
@@ -245,6 +246,9 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       );
     }
 
+    if (section === "einzeleintraege" && rest[0] === SITE_SETTINGS) {
+      redirect(`${ctx.basePath}/einstellungen`);
+    }
     if (section === "einzeleintraege" && rest.length === 1) {
       const global = cms.config.globals.find((candidate) => candidate.slug === rest[0]);
       if (!global) {
@@ -266,6 +270,24 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       return (
         <Shell ctx={ctx} user={user} area="media" panelTitle={t("shell.media")} sections={await mediaSections(ctx, user, mediaId ? "" : folderFromQuery(query))}>
           {mediaId ? <MediaDetailPage ctx={ctx} user={user} id={mediaId} query={query} /> : <MediaListPage ctx={ctx} user={user} query={query} />}
+        </Shell>
+      );
+    }
+
+    // Einstellungen der Website (nur Administratoren): Marke, Suchmaschinen, Social-Links, Farben
+    if (section === "einstellungen") {
+      const settings = cms.config.globals.find((candidate) => candidate.slug === SITE_SETTINGS);
+      if (!settings || rest.length > 0 || cms.permissions(user)[SITE_SETTINGS]?.update !== true) {
+        notFound();
+      }
+      const anchors = Object.entries(settings.fields).map(([name, definition]) => ({
+        href: `#ed-field-${name}`,
+        label: localizedText(definition.label, ctx.i18n.locale) ?? name,
+        current: false,
+      }));
+      return (
+        <Shell ctx={ctx} user={user} area="settings" panelTitle={t("settings.title")} sections={[{ title: t("settings.title"), entries: anchors }]}>
+          <GlobalEntryPage ctx={ctx} user={user} global={settings} query={query} href={`${ctx.basePath}/einstellungen`} intro={t("settings.intro")} />
         </Shell>
       );
     }
@@ -351,6 +373,7 @@ export function createAdmin(cms: AnyCms, options: AdminOptions = {}) {
       benutzer: slug === "protokoll" ? t("panel.loginLog") : slug === "einladen" ? t("users.invite") : t("shell.users"),
       konto: t("shell.account"),
       medien: slug ? t("meta.editImage") : t("media.library"),
+      einstellungen: t("settings.title"),
       inhaltsmodell: slug === "neu" ? t("schema.newType") : slug === "protokoll" || id === "protokoll" ? t("schema.log") : t("schema.title"),
     };
     let title = titles[section ?? ""] ?? t("meta.admin");

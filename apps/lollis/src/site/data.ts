@@ -3,7 +3,7 @@
  * und beim Veröffentlichen gezielt erneuert (siehe `src/cms.ts`). Angemeldete Bearbeitende sehen den
  * Arbeitsstand (Entwürfe), ungespeichert, und erhalten den Live-Editor.
  */
-import { topFieldName, uiLocaleFromHeader, walkFields, type CustomTypeDefinition, type Status } from "@einsdrei/cms";
+import { siteSettings, topFieldName, uiLocaleFromHeader, walkFields, type CustomTypeDefinition, type MediaRef, type Status } from "@einsdrei/cms";
 import { latestPosts, postBySlug } from "@einsdrei/cms-module-blog";
 import { createMarker, getEditorUser } from "@einsdrei/cms-editor";
 import { unstable_cache } from "next/cache";
@@ -118,6 +118,27 @@ const loadSite = async (locale: Locale, draft: boolean, api = visitor()) => {
 const siteForVisitors = cached("site", ["global:company", "global:promotions", "global:navigation", "global:age-gate"], (locale: Locale) =>
   loadSite(locale, false),
 );
+
+const settingsForVisitors = cached("settings", ["global:site-settings"], (locale: Locale) => siteSettings(visitor(), { locale }));
+
+/** Einstellungen der Website (Verwaltung → Einstellungen): Marke, Suchmaschinen, Social-Links, Farben. */
+export const getSettings = cache(async () => {
+  const { api, staff, locale } = await reader();
+  return staff ? siteSettings(api, { locale }) : settingsForVisitors(locale);
+});
+
+export type Settings = Awaited<ReturnType<typeof getSettings>>;
+
+/** Bildgrösse (WebP) mit mindestens `width` Pixeln Breite, sonst die grösste. */
+export function imageVariant(image: MediaRef, width: number): string {
+  const webp = image.sources.filter((source) => source.format === "webp");
+  return (webp.find((source) => source.width >= width) ?? webp.at(-1))?.url ?? image.url;
+}
+
+/** Name der Website: aus den Einstellungen, sonst aus den Firmendaten. */
+export function siteName(settings: Settings, site: Site): string {
+  return settings.brand.siteName ?? site.company.name ?? "Lollis";
+}
 
 /** Firmendaten in der Standardsprache (strukturierte Daten für Suchmaschinen). */
 export const getCompanyForSearch = cache(async () => (await siteForVisitors(DEFAULT_LOCALE)).company);

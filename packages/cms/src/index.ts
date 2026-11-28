@@ -113,6 +113,17 @@ export {
   type DefinitionIssue,
   type SchemaChange,
 } from "./custom/definition.js";
+export {
+  contrastRatio,
+  SITE_SETTINGS,
+  siteSettings,
+  socialNetworkLabel,
+  SOCIAL_NETWORKS,
+  type SiteSettings,
+  type SiteSettingsConfig,
+  type SocialNetwork,
+  type ThemeColors,
+} from "./settings/define.js";
 export { SchemaService, type ContentTypeSummary, type SchemaActor, type SchemaLogEntry, type SchemaPlan } from "./custom/service.js";
 export type {
   CollectionApi,

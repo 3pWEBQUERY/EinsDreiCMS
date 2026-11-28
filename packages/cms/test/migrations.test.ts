@@ -147,7 +147,7 @@ describe("Migrationen", () => {
     const tables = await database.pool.query<{ table_name: string }>(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name NOT LIKE 'einsdrei%' ORDER BY table_name",
     );
-    expect(tables.rows.map((row) => row.table_name)).toEqual(["jobs", "jobs_versions"]);
+    expect(tables.rows.map((row) => row.table_name)).toEqual(["jobs", "jobs_versions", "site_settings", "site_settings_social", "site_settings_versions"]);
   });
 
   it("benennt Tabellen samt Bedingungen um, wenn ein Slug sich ändert", async () => {
@@ -252,6 +252,9 @@ describe("Migrationen", () => {
       "einsdrei_schema_log",
       "faqs",
       "faqs_versions",
+      "site_settings",
+      "site_settings_social",
+      "site_settings_versions",
     ]);
     expect(diffSchemas(v1.model.schema, v1.model.schema).statements).toEqual([]);
   });

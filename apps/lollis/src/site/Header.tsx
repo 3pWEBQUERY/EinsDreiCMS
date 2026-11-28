@@ -4,11 +4,12 @@ import { LOCALES, localePath, type Locale } from "../../einsdrei.config";
 import { MenuToggle } from "./MenuToggle";
 import { NavList } from "./NavList";
 import { ThemeToggle } from "./ThemeToggle";
-import { telHref, type Site } from "./data";
+import { imageVariant, siteName, telHref, type Settings, type Site } from "./data";
 import { localizeHref, REGION, type Translate } from "./i18n";
 
 interface Props {
   site: Site;
+  settings: Settings;
   mark: Marker;
   locale: Locale;
   t: Translate;
@@ -41,7 +42,34 @@ function LanguageSwitch({ locale, path, t }: { locale: Locale; path: string; t: 
   );
 }
 
-export function Header({ site, mark, locale, t, path }: Props) {
+/** Logo aus den Einstellungen (helles und dunkles Design), sonst der Name als Text. */
+export function Logo({ settings, name }: { settings: Settings; name: string }) {
+  const { logoLight, logoDark } = settings.brand;
+  const light = logoLight ?? logoDark;
+  const dark = logoDark ?? logoLight;
+  if (!light || !dark) {
+    return <>{name}</>;
+  }
+  const image = (logo: NonNullable<typeof light>, className: string) => (
+    <img
+      className={`l-logo__image ${className}`}
+      src={imageVariant(logo, 640)}
+      srcSet={`${imageVariant(logo, 320)} 320w, ${imageVariant(logo, 640)} 640w`}
+      sizes="320px"
+      width={logo.width}
+      height={logo.height}
+      alt=""
+    />
+  );
+  return light.id === dark.id ? image(light, "") : (
+    <>
+      {image(light, "l-logo__image--light")}
+      {image(dark, "l-logo__image--dark")}
+    </>
+  );
+}
+
+export function Header({ site, settings, mark, locale, t, path }: Props) {
   const { company, navigation, promotions } = site;
   const navId = "l-main-nav";
   const items = navigation.main.map((item) => ({ ...item, href: localizeHref(item.href ?? "/", locale) }));
@@ -53,8 +81,8 @@ export function Header({ site, mark, locale, t, path }: Props) {
         </p>
       ) : null}
       <div className="l-header__bar">
-        <a className="l-logo" href={localePath(locale, "/")} aria-label={`${company.name ?? "Lollis"} – ${t("home")}`}>
-          {company.name ?? "Lollis"}
+        <a className="l-logo" href={localePath(locale, "/")} aria-label={`${siteName(settings, site)} – ${t("home")}`}>
+          <Logo settings={settings} name={siteName(settings, site)} />
         </a>
         {/* Auf dem Handy klappt das Menü Navigation und Sprachwahl gemeinsam auf. */}
         <div className="l-nav" id={navId}>
