@@ -1,6 +1,6 @@
 {
   "name": "@3pwebquery/einsdrei-cms",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "EinsDrei-CMS Kern: Schema-Definition, Datenzugriff, Migrationen",
   "license": "UNLICENSED",
   "repository": {

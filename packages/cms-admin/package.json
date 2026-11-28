@@ -1,6 +1,6 @@
 {
   "name": "@3pwebquery/einsdrei-cms-admin",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "EinsDrei-CMS Verwaltungsbereich (Next.js App Router)",
   "license": "UNLICENSED",
   "repository": {
