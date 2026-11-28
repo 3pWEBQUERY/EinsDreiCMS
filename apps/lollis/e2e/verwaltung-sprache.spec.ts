@@ -77,7 +77,7 @@ test.describe("Verwaltung auf Deutsch und Englisch", () => {
     expect((await page.request.post("/api/v1/auth/login", { data: { email: ADMIN.email, password: PASSWORD }, headers: { origin: E2E_URL } })).status()).toBe(200);
     await page.goto("/verwaltung-en");
     await expect(page.locator('.ed-live-ui[data-ready="true"]')).toHaveCount(1);
-    await expect(page.getByRole("banner", { name: "Live editing" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Live editing" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit" })).toHaveAttribute("aria-pressed", "true");
     // Leeres Feld: Platzhalter in der Sprache der Verwaltung.
     await expect(page.locator('[data-ed-field="intro"]')).toHaveAttribute("data-ed-placeholder", "Introduction (optional)");

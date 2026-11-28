@@ -461,7 +461,8 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
     <AdminI18nProvider locale={uiLocale}>
     <EditorTextContext.Provider value={tx}>
     <div className="ed-live-ui" data-editor={EDITOR_MARKER} data-ready={ready ? "true" : undefined}>
-      <header className="ed-live-bar" aria-label={tx.barLabel}>
+      {/* Eigener Bereich statt <header>: Die Seite hat bereits eine Kopfzeile (nur ein «banner» pro Seite). */}
+      <section className="ed-live-bar" aria-label={tx.barLabel}>
         <span className="ed-live-bar__title">{tx.barLabel}</span>
         {locale ? (
           <span className="ed-live-bar__locale" title={tx.pageLanguage(locale.label)}>
@@ -552,7 +553,7 @@ export function Editor({ schema, permissions, canUpload, apiPath, adminPath, use
             Verwaltung
           </a>
         </div>
-      </header>
+      </section>
 
       {notice ? (
         <div className={`ed-live-notice ed-live-notice--${notice.kind}`} role={notice.kind === "error" ? "alert" : "status"}>
