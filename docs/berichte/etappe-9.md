@@ -81,6 +81,10 @@ Dazu kamen seit Etappe 8 (Version 1.2.1):
   - Neuer Bucket «sicherung» (Amsterdam, getrennt vom Medien-Bucket).
   - Neuer Dienst «sicherung-job»: täglich 01:17 UTC `einsdrei backup --verify`, 30 Sicherungen.
   - Die Zugangsdaten stehen nur als Railway-Verweise darin.
+  - **Geprüft am 28.11.2026:** zwei Läufe auf Railway.
+    - Gesichert wurden 70 Tabellen mit 2426 Zeilen und 1862 Bilddateien.
+    - «Probe-Wiederherstellung erfolgreich: 2417 Zeilen in 70 Tabellen, alle 1862 Dateien vorhanden»; die übrigen 9 Zeilen sind die Liste der Migrationen.
+    - Ein Lauf dauert gut 3 Minuten; beim ersten Mal kommen 3 Minuten fürs Kopieren der Bilder dazu.
 - **Vorlage:** `startJobs()`, Fehlerausgabe nach dem Speichern, README-Abschnitte «Betrieb und Datenschutz» und «Datensicherung» auf Railway.
 - **Beispielprojekt:** auf `^1.3.0` mit Migration `0004_betrieb_und_datenschutz` und `startJobs()`.
 
@@ -109,7 +113,7 @@ cd apps/lollis && DATABASE_URL=… BACKUP_DIR=/tmp/sicherung pnpm exec einsdrei 
 | Geplantes Veröffentlichen zu einem Zeitpunkt | `operations.test.ts` «Geplantes Veröffentlichen: nur mit Recht «Veröffentlichen», Zeitpunkt in der Zukunft, minutengenau durch runDue» (zwei Prozesse gleichzeitig: genau einer veröffentlicht), «… fehlende Pflichtfelder werden als Fehler festgehalten; Papierkorb hebt die Planung auf»; `e2e/betrieb.spec.ts` «Geplantes Veröffentlichen in der Verwaltung: Fehler am Feld, planen, automatisch veröffentlicht, im Protokoll», «Geplantes Veröffentlichen im Live-Editor …» |
 | Änderungsprotokoll: wer hat was wann geändert | `operations.test.ts` «Änderungsprotokoll: wer hat was wann geändert – Entwürfe zusammengefasst, Papierkorb, endgültig gelöscht ohne Titel»; `e2e` «Änderungen: Administratorin sieht wer was wann geändert hat, filtert nach Bereich und Person (axe, Tastatur)» |
 | Export und Löschung personenbezogener Daten (revDSG, DSGVO) | `operations.test.ts` «Personendaten: Export ohne Geheimnisse; Löschen entfernt Konto, Anmeldeprotokoll und Zähler – Inhalte bleiben ohne Autor»; `e2e` «Personendaten: Export als Datei und vollständiges Löschen einer Person (axe)» |
-| Datensicherung von Datenbank und Bucket mit getesteter Wiederherstellung | `backup.test.ts` «sichert alle Tabellen und Dateien und spielt sie in eine frische Datenbank zurück – inklusive eigener Inhaltstypen, Entwürfe, Versionen und Benutzer», «kopiert Dateien nur einmal und behält die gewünschte Anzahl Sicherungen …»; `einsdrei backup --verify` lokal gegen die Datenbank der Browser-Tests (70 Tabellen, 14 Dateien) und täglich auf Railway |
+| Datensicherung von Datenbank und Bucket mit getesteter Wiederherstellung | `backup.test.ts` «sichert alle Tabellen und Dateien und spielt sie in eine frische Datenbank zurück – inklusive eigener Inhaltstypen, Entwürfe, Versionen und Benutzer», «kopiert Dateien nur einmal und behält die gewünschte Anzahl Sicherungen …»; `einsdrei backup --verify` lokal gegen die Datenbank der Browser-Tests (70 Tabellen, 14 Dateien) und auf Railway gegen lollis.ch (2426 Zeilen, 1862 Dateien, Probe-Wiederherstellung erfolgreich), danach täglich |
 | Aufbewahrung Anmeldeprotokoll (offen seit Etappe 2) | `operations.test.ts` «Aufbewahrung: Anmeldeprotokoll nach 90 Tagen, abgelaufene Sitzungen und Zähler werden gelöscht» |
 | Rechte nur serverseitig | `e2e` «Redaktion sieht weder Änderungen noch Export und kann über die Schnittstelle nichts davon abrufen» |
 
